@@ -188,15 +188,27 @@ OCR on the 1024x768 frame missed the small menu labels until the menu region was
 
 ## After a reboot or machine reset
 
-This cloud machine rebooted and, at least once, came back without Steam or the game. The git checkout survived. Before repeating BepInEx work, check all of these:
+The game was not removed by a Steam uninstall. During the first successful test, Blackguards 2 was installed and running. Later the Steam folder, the game, and the running process were gone, and the Windows session had been replaced. There is no uninstall record for Steam or the game. The Steam client currently on the machine is a fresh install created after that loss, and `steamapps` does not exist until someone signs in and installs a game again.
+
+This environment boots from a saved build snapshot. That snapshot does not contain Steam or Blackguards 2, because both were installed during the agent session. A session install lasts only while that VM disk lasts. The git checkout is the durable part.
+
+Workaround:
+
+1. Sign in to Steam on the remote desktop.
+2. Reinstall Blackguards 2.
+3. Reapply the runtime, BepInEx, and plugin steps in this file.
+4. If the VM is replaced again, repeat from the sign-in. Do not expect `C:\Program Files (x86)\Steam` to still be there.
+
+Putting the DirectX and Visual C++ redistributables, and the Steam client, into the environment build would make the next boot shorter. The game download still needs a Steam sign-in, and it still disappears if the VM disk is replaced.
+
+Before repeating BepInEx work, check all of these:
 
 - `C:\Program Files (x86)\Steam\steam.exe`
 - `...\Blackguards 2\Blackguards 2.exe`
+- `C:\Program Files (x86)\Steam\steamapps`
 - `C:\Windows\SysWOW64\d3dx9_43.dll`
 - `C:\Windows\SysWOW64\xinput1_3.dll`
 - Steam is signed in
-
-A reboot kept Steam and the DirectX DLLs once, and a full reset removed them. Recheck instead of assuming.
 
 ## Fast checklist
 
