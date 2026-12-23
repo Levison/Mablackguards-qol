@@ -92,7 +92,19 @@ The fix was to change the chainloader entry point after the first launch created
 Type = MonoBehaviour
 ```
 
-The default value is `Application`. Leave `Method = Start` as BepInEx wrote it.
+The default value is `Application`. Leave the `Method` value that BepInEx wrote. On this install that value was `.cctor`.
+
+## Other PC install
+
+On another Windows PC, use the release installer instead of repeating the manual steps below.
+
+1. Install Blackguards 2 from Steam.
+2. Download `Install-Mablackguards.cmd` from the latest GitHub release: `https://github.com/Levison/Mablackguards-qol/releases/latest/download/Install-Mablackguards.cmd`
+3. Close the game and run the CMD. Pass the game folder if Steam did not install it in the default library.
+
+The CMD always downloads the latest `Mablackguards-qol.zip` from this repository and checks the published SHA256. The installer inside that zip installs missing 32-bit runtimes, installs BepInEx 5.4.23.6 x86, patches `ThreadingHelper.Initialize`, sets `[Preloader.Entrypoint] Type = MonoBehaviour`, and copies the plugin DLLs into the game's `BepInEx\plugins` folder.
+
+`tools\build-release.ps1` builds that zip. The release workflow publishes it when `main` changes.
 
 ## Working install order
 

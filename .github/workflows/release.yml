@@ -1,0 +1,42 @@
+name: Release
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Build the release package
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tools\build-release.ps1
+
+      - name: Publish the latest release assets
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $plugin = Get-Content src\Mablackguards.BattleSpeed\BattleSpeedPlugin.cs -Raw
+          if ($plugin -notmatch 'BepInPlugin\("[^"]+",\s*"[^"]+",\s*"([^"]+)"\)') {
+            throw 'Could not read the plugin version.'
+          }
+          $version = $Matches[1]
+          $tag = "v$version"
+          $notes = "Latest Blackguards 2 QoL installer. Download Install-Mablackguards.cmd and run it. The CMD always fetches this release's Mablackguards-qol.zip."
+          gh release view $tag 2>$null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create $tag dist\Install-Mablackguards.cmd dist\Mablackguards-qol.zip dist\SHA256SUMS.txt --title "Mablackguards QoL $version" --notes $notes --latest
+          } else {
+            gh release upload $tag dist\Install-Mablackguards.cmd dist\Mablackguards-qol.zip dist\SHA256SUMS.txt --clobber
+            gh release edit $tag --latest --notes $notes
+          }
+          if ($LASTEXITCODE -ne 0) { throw 'GitHub release publish failed.' }
