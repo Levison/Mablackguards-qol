@@ -19,6 +19,7 @@ namespace Mablackguards.CombatWalkDebug
         private static Type battleObjectType;
         private static Type battleXaitType;
         private static Type battleCameraType;
+        private static Type mobileObjectType;
 
         public static CombatWalkSnapshot Current
         {
@@ -37,7 +38,8 @@ namespace Mablackguards.CombatWalkDebug
                 + " BattleManager=" + Found(battleManagerType)
                 + " BattleObject=" + Found(battleObjectType)
                 + " BattleXAITScript=" + Found(battleXaitType)
-                + " BattleCameraController=" + Found(battleCameraType);
+                + " BattleCameraController=" + Found(battleCameraType)
+                + " MobileObject=" + Found(mobileObjectType);
         }
 
         public static void Tick(float moveEpsilon)
@@ -74,9 +76,10 @@ namespace Mablackguards.CombatWalkDebug
             battleObjectType = FindType("BattleObject");
             battleXaitType = FindType("BattleXAITScript");
             battleCameraType = FindType("BattleCameraController");
+            mobileObjectType = FindType("MobileObject");
             typesResolved = battleControllerType != null
                 || battleManagerType != null
-                || battleXaitType != null;
+                || mobileObjectType != null;
         }
 
         private static bool DetectBattle(out string signal)
@@ -112,7 +115,7 @@ namespace Mablackguards.CombatWalkDebug
             if (manager == null)
                 return false;
 
-            if (ReadBool(manager, "paused") || ReadBool(manager, "Paused") || ReadBool(manager, "isPaused"))
+            if (InvokeBool(manager, "IsPaused"))
                 return true;
 
             return false;
@@ -123,6 +126,32 @@ namespace Mablackguards.CombatWalkDebug
             signal = "none";
             walkerName = "";
             movingCount = 0;
+
+            if (mobileObjectType != null)
+            {
+                UnityEngine.Object[] mobiles = FindObjects(mobileObjectType);
+                if (mobiles != null)
+                {
+                    for (int i = 0; i < mobiles.Length; i++)
+                    {
+                        Component component = mobiles[i] as Component;
+                        if (component == null || !component.gameObject.activeInHierarchy)
+                            continue;
+                        if (!ReadBool(component, "isWalking"))
+                            continue;
+
+                        movingCount++;
+                        if (walkerName.Length == 0)
+                            walkerName = component.gameObject.name;
+                    }
+                }
+
+                if (movingCount > 0)
+                {
+                    signal = "MobileObject.isWalking";
+                    return true;
+                }
+            }
 
             if (battleXaitType == null)
                 return false;
@@ -208,6 +237,25 @@ namespace Mablackguards.CombatWalkDebug
             }
 
             return null;
+        }
+
+        private static bool InvokeBool(object target, string methodName)
+        {
+            if (target == null)
+                return false;
+
+            MethodInfo method = target.GetType().GetMethod(methodName, InstanceFlags);
+            if (method == null || method.ReturnType != typeof(bool) || method.GetParameters().Length != 0)
+                return false;
+
+            try
+            {
+                return (bool)method.Invoke(target, null);
+            }
+            catch (Exception)
+            {
+                return false;
+            }
         }
 
         private static bool ReadBool(object target, string name)

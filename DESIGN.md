@@ -41,10 +41,10 @@ Current probes, all by reflection so the plugin can compile against Unity and Be
 | Signal | Probe |
 | --- | --- |
 | Battle | Live `BattleController` or `BattleManager`, plus `BattleObject.startedBattle` when that member can be read |
-| Pause | `Time.timeScale == 0`, or a readable pause flag on `BattleManager` |
-| Walk | `BattleXAITScript` transform moved more than a small epsilon since the last sample |
+| Pause | `BattleManager.IsPaused()`, or `Time.timeScale == 0` |
+| Walk | `MobileObject.isWalking`, with `BattleXAITScript` position deltas as a fallback |
 
-Position deltas are the first walk probe because `MoveTo` has not been decompiled. If a later pass finds a reliable moving flag or coroutine, that should replace the epsilon check.
+`MobileObject.isWalking` is the walk probe. Position deltas remain only if that property cannot be read.
 
 ## Debug plugin
 
