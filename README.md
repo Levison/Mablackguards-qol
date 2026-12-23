@@ -38,7 +38,7 @@ copy bin\Mablackguards.BattleSpeed.dll "C:\Program Files (x86)\Steam\steamapps\c
 
 5. Launch the game through Steam.
 
-In game, press **F8** to cycle time scale through 1x, 2x, and 3x. Speeds above 1x are intended to show a small on-screen label. That label has not been rechecked in game since it was added.
+In game, press **F8** to cycle time scale through 1x, 2x, and 3x. Speeds above 1x show a small `Speed 2x` or `Speed 3x` label in the top-left of the player window. The game window must be focused. Steam's Friends List can steal that focus on this machine.
 
 ## Notes
 

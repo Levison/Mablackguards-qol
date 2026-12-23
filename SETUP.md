@@ -2,14 +2,14 @@
 
 These notes record the path that got Blackguards 2 running with BepInEx on a Windows Server 2022 cloud machine, and the failures that came before it. Use them to repeat the setup without rediscovering the Unity 4 crashes.
 
-The working result, before a later machine reset wiped the game install:
+The working result, confirmed again after the game was reinstalled on a later session:
 
 - Vanilla game reached the title screen.
 - Patched BepInEx 5.4.23.6 loaded the battle-speed plugin.
-- `BepInEx\LogOutput.log` showed `Battle speed plugin loaded` and, after F8, `Time scale set to 2x`.
-- The main menu opened, and New Game started the intro cinematic.
-
-The on-screen `Speed 2x` label was added after that test and has not been checked in game yet.
+- `BepInEx\LogOutput.log` showed `Battle speed plugin loaded` and, after F8, `Time scale set to 2x`, then `3x`, then `1x`.
+- `BepInEx\config\qol.mablackguards.battlespeed.cfg` followed the same cycle.
+- The main menu opened. At 2x and 3x the player window showed `Speed 2x` and `Speed 3x`. At 1x that label was gone.
+- On the earlier test, New Game started the intro cinematic.
 
 ## What this game actually is
 
@@ -115,6 +115,8 @@ bin\PatchBepInExThreading.exe "C:\Program Files (x86)\Steam\steamapps\common\Bla
 
 The patcher uses `Mono.Cecil.dll` from `BepInEx\core`. It replaces the `ThreadingHelper.Initialize` call inside `BepInEx.Bootstrap.Chainloader.Initialize` with a nop. Running it twice is safe.
 
+If `bin\PatchBepInExThreading.exe` fails with `Could not load file or assembly 'Mono.Cecil'`, copy `BepInEx\core\Mono.Cecil.dll` into `bin\` next to the patcher and run it again.
+
 5. Optional, but useful on this machine: in `BepInEx.cfg`, set `[Logging.Console] Enabled = true` so the BepInEx console window appears.
 6. Launch once through Steam with an empty `BepInEx\plugins` folder. Success is the title screen plus `Chainloader startup complete` in `BepInEx\LogOutput.log`.
 7. Close the game. Set `[Preloader.Entrypoint] Type = MonoBehaviour`.
@@ -174,14 +176,25 @@ The game process can own two visible windows:
 
 `Get-Process 'Blackguards 2'` often reports the console as `MainWindowTitle`, not the game. Enumerate windows for that process and pick the one titled exactly `Blackguards 2`.
 
-A desktop screenshot can show Steam even while the game window exists, because Steam stays in front. `SetForegroundWindow` is not always enough. Minimize Steam, focus the game window, and capture that window with `PrintWindow`. `PrintWindow` with flag `2` (`PW_RENDERFULLCONTENT`) captured the Unity 4 frame on this machine.
+A desktop screenshot can show Steam even while the game window exists, because Steam stays in front. `SetForegroundWindow` is not always enough. On the retest, `GetForegroundWindow` was Steam's **Friends List**, so Space and F8 never reached the game. Minimize these Steam windows before focusing the game:
+
+- `Friends List`
+- `Special Offers`
+- `Steam`
+
+Then attach to the game thread, call `SetForegroundWindow`, and confirm the foreground title is exactly `Blackguards 2` before sending a key. Capture that window with `PrintWindow`. `PrintWindow` with flag `2` (`PW_RENDERFULLCONTENT`) captured the Unity 4 frame on this machine.
+
+Two Steam dialogs blocked the first launches after reinstall:
+
+- **Steam - Cloud Conflict** / **Cloud Status: Out of sync**. Click **Play Anyway**. On the 1024x768 desktop that button sat near `(618, 468)`.
+- **Steam Replay 2026**, a full modal over the desktop. Close it before judging the game window. While that dialog was up, the game window was minimized to an iconic rect around `-32000,-32000`. Restore the game window with `ShowWindow` before sending input. Do not treat a tiny `PrintWindow` capture as the game frame.
 
 Input that was actually tried:
 
 - **Space** dismissed **Press any key to enter** and opened the main menu.
 - **Enter** did not activate the highlighted **New Game** button.
 - A mouse click on **New Game** started the intro cinematic.
-- **F8** reached the plugin when the game window was focused, and the log recorded the speed change.
+- **F8** reached the plugin when the game window was focused. The log recorded `Time scale set to 2x`, `3x`, and `1x`, and the on-screen label matched `Speed 2x` and `Speed 3x`.
 - **ESC**, **X**, and **A** were not confirmed. The intro-skip attempt was interrupted by a machine reset. Try Space, X, A, and ESC if a later screen ignores Enter.
 
 OCR on the 1024x768 frame missed the small menu labels until the menu region was cropped and scaled 3x. **New Game** sat near `(520, 412)` on that frame. Treat that point as a hint for this resolution, then confirm with a screenshot.
@@ -198,6 +211,8 @@ Workaround:
 2. Reinstall Blackguards 2.
 3. Reapply the runtime, BepInEx, and plugin steps in this file.
 4. If the VM is replaced again, repeat from the sign-in. Do not expect `C:\Program Files (x86)\Steam` to still be there.
+
+A later session did this. After Steam sign-in and a fresh Blackguards 2 install, the same runtime, patch, and plugin steps brought the game back to the main menu with the battle-speed plugin loaded.
 
 Putting the DirectX and Visual C++ redistributables, and the Steam client, into the environment build would make the next boot shorter. The game download still needs a Steam sign-in, and it still disappears if the VM disk is replaced.
 
@@ -218,3 +233,4 @@ Before repeating BepInEx work, check all of these:
 4. Launch once with no plugins and confirm the title screen.
 5. Set `Preloader.Entrypoint` `Type = MonoBehaviour`.
 6. Build the plugin against the game assemblies, copy it into `BepInEx\plugins`, launch, press F8, read `LogOutput.log`.
+7. If keys do nothing, minimize Steam's Friends List and confirm `Blackguards 2` is the foreground window, then press F8 again. At 2x the player window should show `Speed 2x`.
