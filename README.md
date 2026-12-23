@@ -6,6 +6,8 @@ The game is 32-bit Unity 4.6.2f1. Stock BepInEx 5.4.23.6 loads, then crashes in 
 
 BepInEx 6.0.0-pre.2 does not work here. HarmonyX fails during preload on this Mono 2.0 runtime.
 
+The full replication notes, including runtime installs, crash symptoms, and the checks that proved the setup, are in [SETUP.md](SETUP.md).
+
 ## Install
 
 1. Install 32-bit BepInEx 5.4.23.6 into the game folder next to `Blackguards 2.exe`.
@@ -36,7 +38,7 @@ copy bin\Mablackguards.BattleSpeed.dll "C:\Program Files (x86)\Steam\steamapps\c
 
 5. Launch the game through Steam.
 
-In game, press **F8** to cycle time scale through 1x, 2x, and 3x. Speeds above 1x show a small on-screen label.
+In game, press **F8** to cycle time scale through 1x, 2x, and 3x. Speeds above 1x are intended to show a small on-screen label. That label has not been rechecked in game since it was added.
 
 ## Notes
 
