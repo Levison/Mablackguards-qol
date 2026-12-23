@@ -8,37 +8,47 @@ BepInEx 6.0.0-pre.2 does not work here. HarmonyX fails during preload on this Mo
 
 The full replication notes, including runtime installs, crash symptoms, and the checks that proved the setup, are in [SETUP.md](SETUP.md).
 
-## Install
+## Install on another PC
 
-1. Install 32-bit BepInEx 5.4.23.6 into the game folder next to `Blackguards 2.exe`.
-2. Build and run the patcher:
+1. Install Blackguards 2 from Steam and leave Steam signed in.
+2. Download [Install-Mablackguards.cmd](https://github.com/Levison/Mablackguards-qol/releases/latest/download/Install-Mablackguards.cmd) from the latest release.
+3. Close the game, then run the CMD. If the game is not in the default Steam library, pass the folder:
+
+```bat
+Install-Mablackguards.cmd "D:\SteamLibrary\steamapps\common\Blackguards 2"
+```
+
+The CMD always downloads the latest `Mablackguards-qol.zip` from this repository, checks its SHA256, and runs the installer inside that zip. The installer:
+
+- finds the Blackguards 2 folder from the argument or from Steam library folders
+- installs the 32-bit DirectX June 2010 and Visual C++ 2010/2013 runtimes when they are missing
+- downloads BepInEx 5.4.23.6 x86 and checks its SHA256
+- patches `BepInEx.dll` so Unity 4 can start the chainloader
+- sets `[Preloader.Entrypoint] Type = MonoBehaviour`
+- copies the plugin DLLs into `BepInEx\plugins`
+
+If a runtime is missing, run the CMD as administrator. Close Blackguards 2 before installing.
+
+Launch the game through Steam. Press **F8** to cycle time scale through 1x, 2x, and 3x.
+
+## Build a release package
+
+```bat
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\build-release.ps1
+```
+
+That writes `dist\Install-Mablackguards.cmd`, `dist\Mablackguards-qol.zip`, and `dist\SHA256SUMS.txt`. Pass `-GameDir` to compile the plugin against the installed game assemblies. Without the game, the build uses the compile-only references in `refs\` and retargets the plugin to the Unity mscorlib identity.
+
+The GitHub Actions workflow publishes those three files to the latest release whenever `main` changes.
+
+## Manual build
+
+The older source build is still available when you want to compile against a local game install:
 
 ```bat
 tools\build-patcher.bat "C:\Program Files (x86)\Steam\steamapps\common\Blackguards 2"
-bin\PatchBepInExThreading.exe "C:\Program Files (x86)\Steam\steamapps\common\Blackguards 2\BepInEx\core\BepInEx.dll"
-```
-
-Keep the unpatched assembly as `BepInEx\core\BepInEx.dll.original` if you want a backup.
-
-3. In `BepInEx\config\BepInEx.cfg`, set the chainloader entry point after the first launch creates the file:
-
-```ini
-[Preloader.Entrypoint]
-Type = MonoBehaviour
-```
-
-The default `Application` entry point starts plugins while `Application.cctor` is still running, and `AddComponent` crashes on this Unity 4 build.
-
-4. Build and copy the plugin:
-
-```bat
 tools\build-plugin.bat "C:\Program Files (x86)\Steam\steamapps\common\Blackguards 2"
-copy bin\Mablackguards.BattleSpeed.dll "C:\Program Files (x86)\Steam\steamapps\common\Blackguards 2\BepInEx\plugins\"
 ```
-
-5. Launch the game through Steam.
-
-In game, press **F8** to cycle time scale through 1x, 2x, and 3x. Speeds above 1x are intended to show a small on-screen label. That label has not been rechecked in game since it was added.
 
 ## Combat walk debug sketch
 
@@ -55,4 +65,4 @@ In a battle, `BepInEx\LogOutput.log` should show `Walk window open` while a unit
 
 Skipping `ThreadingHelper.Initialize` means BepInEx APIs that depend on that helper are unavailable. The battle-speed plugin does not use them.
 
-This machine's test setup used software DirectX 9. The game also needs the usual 32-bit legacy runtimes, including `d3dx9_43`, `xinput1_3`, and the Visual C++ 2010/2013 x86 redistributables.
+The game needs the usual 32-bit legacy runtimes, including `d3dx9_43`, `xinput1_3`, and the Visual C++ 2010/2013 x86 redistributables. The installer checks for those and installs them when they are missing.
