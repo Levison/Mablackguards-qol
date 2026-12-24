@@ -6,7 +6,7 @@ The game is 32-bit Unity 4.6.2f1. Stock BepInEx 5.4.23.6 loads, then crashes in 
 
 BepInEx 6.0.0-pre.2 does not work here. HarmonyX fails during preload on this Mono 2.0 runtime.
 
-Cloud-machine setup lives in [`.cursor/environment.json`](.cursor/environment.json). That file installs the 32-bit runtimes and the Steam client during a Build, and starts Steam when an agent boots. It does not sign in to Steam or download the game.
+Cloud-machine setup lives in [`.cursor/environment.json`](.cursor/environment.json). That file installs the 32-bit runtimes and the Steam client during a Build, builds the mod toolkit, and starts Steam when an agent boots. It does not sign in to Steam or download the game. After the game is present and Steam has a remembered login, the setup scripts set Steam to start in Offline Mode.
 
 The mod and toolkit notes are in [SETUP.md](SETUP.md).
 
