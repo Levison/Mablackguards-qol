@@ -32,11 +32,17 @@ jobs:
           $version = $Matches[1]
           $tag = "v$version"
           $notes = "Latest Blackguards 2 QoL installer. Download Install-Mablackguards.cmd and run it. The CMD always fetches this release's Mablackguards-qol.zip."
-          gh release view $tag 2>$null
-          if ($LASTEXITCODE -ne 0) {
+          # A missing release writes to stderr. GitHub's PowerShell step treats that as a terminating error unless this check ignores it.
+          $ErrorActionPreference = 'Continue'
+          gh release view $tag --json tagName 1>$null 2>$null
+          $releaseMissing = $LASTEXITCODE -ne 0
+          $ErrorActionPreference = 'Stop'
+          if ($releaseMissing) {
             gh release create $tag dist\Install-Mablackguards.cmd dist\Mablackguards-qol.zip dist\SHA256SUMS.txt --title "Mablackguards QoL $version" --notes $notes --latest
+            if ($LASTEXITCODE -ne 0) { throw 'GitHub release create failed.' }
           } else {
             gh release upload $tag dist\Install-Mablackguards.cmd dist\Mablackguards-qol.zip dist\SHA256SUMS.txt --clobber
+            if ($LASTEXITCODE -ne 0) { throw 'GitHub release upload failed.' }
             gh release edit $tag --latest --notes $notes
+            if ($LASTEXITCODE -ne 0) { throw 'GitHub release edit failed.' }
           }
-          if ($LASTEXITCODE -ne 0) { throw 'GitHub release publish failed.' }
