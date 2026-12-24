@@ -73,7 +73,7 @@ While the window is open it:
 
 A live 2x test that only wrote `speedScale` left the walk at the same duration as the 1x baseline, even though the property read back as 2.00. `_speed` and `_turnSpeed` are the fields `WalkSection` and `TurnTo` read while the unit is moving. `get_speed` returns `_speed` alone, so raising `_speed` also covers callers that use the property.
 
-When the unit stops, the window closes, or the plugin unloads, it restores the saved speeds and divides the animator scales back. F10 toggles the speedup. The plugin never writes `Time.timeScale`, `AudioSource.pitch`, or `AudioListener.pause`.
+When the unit stops, the window closes, or the plugin unloads, it restores the saved speeds and divides the animator scales back. Options > Game has a Combat walk speed row that uses the same On/Off spinner as Tutorial. Saving that panel writes the setting. Restore defaults turns it back on. The plugin never writes `Time.timeScale`, `AudioSource.pitch`, or `AudioListener.pause`.
 
 A one-hex combat walk still includes turn-in-place and other setup that is not pure translation, so a 2x multiplier shortens the window without always cutting it in half.
 

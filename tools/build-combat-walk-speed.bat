@@ -18,6 +18,7 @@ if not exist "%OUT%" mkdir "%OUT%"
   /reference:"%GAME%\BepInEx\core\BepInEx.dll" ^
   "%~dp0..\src\Mablackguards.CombatWalkDebug\CombatWalkSnapshot.cs" ^
   "%~dp0..\src\Mablackguards.CombatWalkDebug\CombatWalkWindow.cs" ^
+  "%~dp0..\src\Mablackguards.CombatWalkSpeed\CombatWalkOptionsMenu.cs" ^
   "%~dp0..\src\Mablackguards.CombatWalkSpeed\CombatWalkSpeedPlugin.cs"
 
 if errorlevel 1 exit /b 1

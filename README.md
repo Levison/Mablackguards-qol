@@ -56,7 +56,7 @@ tools\build-plugin.bat "C:\Program Files (x86)\Steam\steamapps\common\Blackguard
 
 [DESIGN.md](DESIGN.md) describes the shared walk-window gate. `Mablackguards.CombatWalkDebug` logs battle enter/exit, walk-window open/close, and a music snapshot. It does not change speed or audio.
 
-`Mablackguards.CombatWalkSpeed` uses the same gate. While a unit is walking in combat it multiplies `MobileObject` walk speed, turn speed, and the unit animator speed. It restores those values when the walk ends. It does not change `Time.timeScale` or music pitch. **F10** toggles the speedup. Default multiplier is 2x.
+`Mablackguards.CombatWalkSpeed` uses the same gate. While a unit is walking in combat it multiplies `MobileObject` walk speed, turn speed, and the unit animator speed. It restores those values when the walk ends. It does not change `Time.timeScale` or music pitch. Options > Game has a **Combat walk speed** On/Off row. Default multiplier is 2x.
 
 ```bat
 tools\build-combat-walk-debug.bat "C:\Program Files (x86)\Steam\steamapps\common\Blackguards 2"

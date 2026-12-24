@@ -8,7 +8,7 @@ using UnityEngine;
 
 namespace Mablackguards.CombatWalkSpeed
 {
-    [BepInPlugin("qol.mablackguards.combatwalkspeed", "Blackguards 2 Combat Walk Speed", "0.1.0")]
+    [BepInPlugin("qol.mablackguards.combatwalkspeed", "Blackguards 2 Combat Walk Speed", "0.2.0")]
     public class CombatWalkSpeedPlugin : BaseUnityPlugin
     {
         private const BindingFlags InstanceFlags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
@@ -24,6 +24,7 @@ namespace Mablackguards.CombatWalkSpeed
         private FieldInfo turnSpeedField;
         private FieldInfo speedScaleField;
         private MethodInfo multiplySpeedScales;
+        private CombatWalkOptionsMenu optionsMenu;
         private bool overlayVisible;
         private bool wasOpen;
         private float windowOpenedAt;
@@ -31,18 +32,20 @@ namespace Mablackguards.CombatWalkSpeed
 
         private void Awake()
         {
-            speedEnabled = Config.Bind("General", "Enabled", true, "Speed up combat walks. F10 toggles this.");
+            speedEnabled = Config.Bind("General", "Enabled", true, "Speed up combat walks. Change this in Options > Game.");
             walkSpeed = Config.Bind("General", "WalkSpeed", 2f, "Walk, turn, and walk-animation multiplier used only while a combat walk window is open.");
             moveEpsilon = Config.Bind("General", "MoveEpsilon", 0.01f, "Minimum per-frame movement that counts as a combat walk.");
             showOverlay = Config.Bind("General", "ShowOverlay", true, "Show the combat-walk speed overlay. F9 toggles it.");
             overlayVisible = showOverlay.Value;
             lastMusicSnapshot = "";
-            Logger.LogInfo("Combat walk speed plugin loaded. F10 toggles walk speed. Current multiplier: " + CurrentMultiplier().ToString("0.00"));
+            optionsMenu = new CombatWalkOptionsMenu(speedEnabled, Logger);
+            Logger.LogInfo("Combat walk speed plugin loaded. Options > Game toggles walk speed. Current multiplier: " + CurrentMultiplier().ToString("0.00"));
         }
 
         private void Start()
         {
             ResolveGameTypes();
+            optionsMenu.Start();
             Logger.LogInfo("Combat walk speed hooks: MobileObject=" + Found(mobileObjectType)
                 + " speedField=" + Found(speedField)
                 + " turnSpeedField=" + Found(turnSpeedField)
@@ -59,12 +62,7 @@ namespace Mablackguards.CombatWalkSpeed
                 Logger.LogInfo("Combat walk speed overlay " + (overlayVisible ? "shown" : "hidden"));
             }
 
-            if (Input.GetKeyDown(KeyCode.F10))
-            {
-                speedEnabled.Value = !speedEnabled.Value;
-                Logger.LogInfo("Combat walk speed " + (speedEnabled.Value ? "enabled" : "disabled"));
-            }
-
+            optionsMenu.Tick();
             CombatWalkWindow.Tick(moveEpsilon.Value);
             CombatWalkSnapshot state = CombatWalkWindow.Current;
             float multiplier = CurrentMultiplier();
