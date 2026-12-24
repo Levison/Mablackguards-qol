@@ -160,6 +160,23 @@ namespace System.Collections
         bool MoveNext();
         void Reset();
     }
+    public interface ICollection : IEnumerable
+    {
+        int Count { get; }
+    }
+    public interface IDictionary : ICollection
+    {
+        object this[object key] { get; set; }
+        ICollection Keys { get; }
+    }
+    public class ArrayList : ICollection
+    {
+        public ArrayList() {}
+        public ArrayList(ICollection c) {}
+        public int Count { get { return 0; } }
+        public object this[int index] { get { return null; } set {} }
+        public IEnumerator GetEnumerator() { return null; }
+    }
 }
 
 namespace System.Collections.Generic

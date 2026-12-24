@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Reflection;
 using BepInEx.Configuration;
 using BepInEx.Logging;
@@ -79,7 +80,7 @@ namespace Mablackguards.CombatWalkSpeed
             current.HookSpinnerChange(__instance as Component);
         }
 
-        public static void AfterConfirmSave(object __instance)
+        public static void BeforeConfirmSave(object __instance)
         {
             if (current == null || __instance == null)
                 return;
@@ -200,6 +201,7 @@ namespace Mablackguards.CombatWalkSpeed
             SetLabelText(clonedLabel, "Combat walk speed");
             RegisterFadeHandlers(panel, clonedSpinner);
             RefreshPanelWidgets(panel);
+            RepairHiddenWidgetAlphas(panel);
             ExpandPanelIfNeeded(panel, clonedLabel.transform);
             SetSpinnerEnabled(clonedSpinner, speedEnabled.Value);
 
@@ -428,6 +430,39 @@ namespace Mablackguards.CombatWalkSpeed
                 refresh.Invoke(panel, null);
         }
 
+        // RefreshWidgets stores each widget's current alpha as the fade-in target.
+        // Hidden Options panels sit at alpha 0, so a refresh while closed would
+        // make the next Activate fade the whole Game panel in invisible.
+        private void RepairHiddenWidgetAlphas(Component panel)
+        {
+            if (fadePanelType == null || panel == null)
+                return;
+
+            FieldInfo widgetsField = fadePanelType.GetField("_childWidgets", InstanceFlags);
+            if (widgetsField == null)
+                return;
+
+            IDictionary widgets = widgetsField.GetValue(panel) as IDictionary;
+            if (widgets == null || widgets.Count == 0)
+                return;
+
+            ArrayList keys = new ArrayList(widgets.Keys);
+            int repaired = 0;
+            for (int i = 0; i < keys.Count; i++)
+            {
+                object key = keys[i];
+                object value = widgets[key];
+                if (value is float && ((float)value) <= 0.01f)
+                {
+                    widgets[key] = 1f;
+                    repaired++;
+                }
+            }
+
+            if (repaired > 0)
+                logger.LogInfo("Restored " + repaired + " hidden Options widget alphas on " + panel.gameObject.name);
+        }
+
         private void ExpandPanelIfNeeded(Component panel, Transform clonedLabel)
         {
             FieldInfo backgroundField = panel.GetType().GetField("panelBackground", InstanceFlags);
@@ -543,7 +578,7 @@ namespace Mablackguards.CombatWalkSpeed
 
                 PatchOne(harmony, patch, harmonyMethodType, "RefreshValues", "AfterRefreshValues", false);
                 PatchOne(harmony, patch, harmonyMethodType, "ActivateFinished", "AfterActivateFinished", false);
-                PatchOne(harmony, patch, harmonyMethodType, "OnConfirmSaveChanges", "AfterConfirmSave", false);
+                PatchOne(harmony, patch, harmonyMethodType, "OnConfirmSaveChanges", "BeforeConfirmSave", true);
                 PatchOne(harmony, patch, harmonyMethodType, "OnRestoreDefaultClick", "BeforeRestoreDefaults", true);
                 harmonyPatched = true;
             }
