@@ -34,14 +34,26 @@ function Set-SteamOfflineMode {
 
 function Stop-SteamClient {
     $steam = 'C:\Program Files (x86)\Steam\steam.exe'
-    if (-not (Get-Process -Name 'steam' -ErrorAction SilentlyContinue)) { return }
+    if (-not (Get-Process -Name 'steam','steamwebhelper' -ErrorAction SilentlyContinue)) { return }
     if (-not (Test-Path $steam)) { return }
+
+    Start-Process -FilePath $steam -ArgumentList @('-shutdown') | Out-Null
+    $deadline = (Get-Date).AddSeconds(90)
+    while ((Get-Date) -lt $deadline) {
+        if (-not (Get-Process -Name 'steam','steamwebhelper' -ErrorAction SilentlyContinue)) { return }
+        Start-Sleep -Seconds 1
+    }
 
     Start-Process -FilePath $steam -ArgumentList @('-shutdown') | Out-Null
     $deadline = (Get-Date).AddSeconds(30)
     while ((Get-Date) -lt $deadline) {
-        if (-not (Get-Process -Name 'steam' -ErrorAction SilentlyContinue)) { return }
+        if (-not (Get-Process -Name 'steam','steamwebhelper' -ErrorAction SilentlyContinue)) { return }
         Start-Sleep -Seconds 1
     }
-    throw 'Steam did not exit after -shutdown.'
+
+    Get-Process -Name 'steam','steamwebhelper' -ErrorAction SilentlyContinue | Stop-Process -Force
+    Start-Sleep -Seconds 2
+    if (Get-Process -Name 'steam','steamwebhelper' -ErrorAction SilentlyContinue) {
+        throw 'Steam did not exit after -shutdown.'
+    }
 }
