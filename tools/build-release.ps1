@@ -42,7 +42,7 @@ if ($LASTEXITCODE -ne 0) { throw 'BepInEx extract failed' }
 
 $bepinexDll = Join-Path $bepinexExtract 'BepInEx\core\BepInEx.dll'
 $cecilDll = Join-Path $bepinexExtract 'BepInEx\core\Mono.Cecil.dll'
-$pluginOut = Join-Path $stage 'payload\plugins\Mablackguards.BattleSpeed.dll'
+$pluginDir = Join-Path $stage 'payload\plugins'
 $patcherOut = Join-Path $stage 'payload\tools\PatchBepInExThreading.exe'
 $retargetOut = Join-Path $cache 'RetargetPluginRefs.exe'
 $stubDir = Join-Path $cache 'refs'
@@ -53,27 +53,59 @@ if ($GameDir -and (Test-Path (Join-Path $GameDir 'Blackguards 2_Data\Managed\Uni
     $managed = Join-Path $GameDir 'Blackguards 2_Data\Managed'
 }
 
+$plugins = @(
+    @{
+        Name = 'Mablackguards.BattleSpeed.dll'
+        Sources = @(
+            (Join-Path $repo 'src\Mablackguards.BattleSpeed\BattleSpeedPlugin.cs')
+        )
+    },
+    @{
+        Name = 'Mablackguards.CombatWalkSpeed.dll'
+        Sources = @(
+            (Join-Path $repo 'src\Mablackguards.CombatWalkDebug\CombatWalkSnapshot.cs'),
+            (Join-Path $repo 'src\Mablackguards.CombatWalkDebug\CombatWalkWindow.cs'),
+            (Join-Path $repo 'src\Mablackguards.CombatWalkSpeed\CombatWalkOptionsMenu.cs'),
+            (Join-Path $repo 'src\Mablackguards.CombatWalkSpeed\CombatWalkSpeedPlugin.cs')
+        )
+    }
+)
+
+function Compile-Plugin([string]$OutPath, [string[]]$Sources, [string]$Mscorlib, [string]$UnityEngine, [string]$SystemDll) {
+    $cscArgs = @(
+        '/nologo', '/noconfig', '/nostdlib', '/platform:x86', '/target:library',
+        "/out:$OutPath",
+        "/reference:$Mscorlib",
+        "/reference:$UnityEngine",
+        "/reference:$bepinexDll"
+    )
+    if ($SystemDll) { $cscArgs += "/reference:$SystemDll" }
+    if (-not $managed) { $cscArgs += '/nowarn:1684' }
+    $cscArgs += $Sources
+    & $csc @cscArgs
+    if ($LASTEXITCODE -ne 0) { throw "Plugin compile failed: $OutPath" }
+}
+
 if ($managed) {
-    Write-Host "Compiling plugin against game assemblies in $managed"
-    & $csc /nologo /noconfig /nostdlib /platform:x86 /target:library "/out:$pluginOut" `
-        "/reference:$(Join-Path $managed 'mscorlib.dll')" `
-        "/reference:$(Join-Path $managed 'System.dll')" `
-        "/reference:$(Join-Path $managed 'UnityEngine.dll')" `
-        "/reference:$bepinexDll" `
-        (Join-Path $repo 'src\Mablackguards.BattleSpeed\BattleSpeedPlugin.cs')
-    if ($LASTEXITCODE -ne 0) { throw 'Plugin compile failed' }
+    Write-Host "Compiling plugins against game assemblies in $managed"
+    foreach ($plugin in $plugins) {
+        Compile-Plugin (Join-Path $pluginDir $plugin.Name) $plugin.Sources `
+            (Join-Path $managed 'mscorlib.dll') `
+            (Join-Path $managed 'UnityEngine.dll') `
+            (Join-Path $managed 'System.dll')
+    }
 } else {
-    Write-Host 'Compiling plugin against release reference stubs'
+    Write-Host 'Compiling plugins against release reference stubs'
     & $csc /nologo /noconfig /nostdlib /target:library "/out:$(Join-Path $stubDir 'mscorlib.dll')" (Join-Path $repo 'refs\mscorlib.cs')
     if ($LASTEXITCODE -ne 0) { throw 'mscorlib stub compile failed' }
     & $csc /nologo /noconfig /nostdlib /target:library "/out:$(Join-Path $stubDir 'UnityEngine.dll')" "/reference:$(Join-Path $stubDir 'mscorlib.dll')" (Join-Path $repo 'refs\UnityEngine.cs')
     if ($LASTEXITCODE -ne 0) { throw 'UnityEngine stub compile failed' }
-    & $csc /nologo /noconfig /nostdlib /nowarn:1684 /platform:x86 /target:library "/out:$pluginOut" `
-        "/reference:$(Join-Path $stubDir 'mscorlib.dll')" `
-        "/reference:$(Join-Path $stubDir 'UnityEngine.dll')" `
-        "/reference:$bepinexDll" `
-        (Join-Path $repo 'src\Mablackguards.BattleSpeed\BattleSpeedPlugin.cs')
-    if ($LASTEXITCODE -ne 0) { throw 'Plugin compile failed' }
+    foreach ($plugin in $plugins) {
+        Compile-Plugin (Join-Path $pluginDir $plugin.Name) $plugin.Sources `
+            (Join-Path $stubDir 'mscorlib.dll') `
+            (Join-Path $stubDir 'UnityEngine.dll') `
+            $null
+    }
 }
 
 & $csc /nologo /platform:x86 /target:exe "/out:$patcherOut" "/reference:$cecilDll" (Join-Path $repo 'tools\PatchBepInExThreading.cs')
@@ -84,8 +116,10 @@ if (-not $managed) {
     & $csc /nologo /platform:x86 /target:exe "/out:$retargetOut" "/reference:$cecilDll" (Join-Path $repo 'tools\RetargetPluginRefs.cs')
     if ($LASTEXITCODE -ne 0) { throw 'Retarget tool compile failed' }
     Copy-Item $cecilDll (Join-Path $cache 'Mono.Cecil.dll') -Force
-    & $retargetOut $pluginOut
-    if ($LASTEXITCODE -ne 0) { throw 'Plugin retarget failed' }
+    foreach ($plugin in $plugins) {
+        & $retargetOut (Join-Path $pluginDir $plugin.Name)
+        if ($LASTEXITCODE -ne 0) { throw "Plugin retarget failed: $($plugin.Name)" }
+    }
 }
 
 Copy-Item (Join-Path $repo 'scripts\install.ps1') (Join-Path $stage 'scripts\install.ps1') -Force

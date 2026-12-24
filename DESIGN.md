@@ -1,8 +1,8 @@
 # Combat walk window
 
-This is a sketch for plugins that should run only while a unit is walking in combat. The first plugin that uses it is a debug logger. It does not change speed, camera, or audio.
+This is the shared gate for plugins that should run only while a unit is walking in combat. The debug logger proved the window in a live battle. The walk-speed plugin uses the same gate.
 
-Combat has not been reached with BepInEx on this project yet. Type names below come from an earlier `Assembly-CSharp.dll` scan. Method bodies, including `BattleXAITScript.MoveTo` and `BattleMusicSet.PlayQueued`, still need a live battle or a decompile.
+A live combat walk used `BattleController` and `MobileObject.isWalking`. `MobileObject.WalkSection` advances with `Time.deltaTime * _speed * _speedScale`. Turns use `_turnSpeed * _speedScale`, and the end-of-section turn uses `_turnSpeed` alone. `ObjectAnimator.MultiplySpeedScales` changes the playing clip speed. The speed plugin multiplies `_speed` and `_turnSpeed` and raises the animator. It does not write `Time.timeScale`.
 
 ## Window
 
@@ -46,6 +46,8 @@ Current probes, all by reflection so the plugin can compile against Unity and Be
 
 `MobileObject.isWalking` is the walk probe. Position deltas remain only if that property cannot be read.
 
+`Tick` ignores a second call in the same frame. The walk-speed plugin compiles its own copy of this gate, so it can run with or without the debug plugin.
+
 ## Debug plugin
 
 `Mablackguards.CombatWalkDebug` loads with BepInEx and calls `CombatWalkWindow.Tick()` every frame.
@@ -59,16 +61,21 @@ It logs:
 
 It never writes `Time.timeScale`, `AudioSource.pitch`, or `AudioListener.pause`. F9 toggles a small overlay with the current snapshot.
 
-## Later speed plugin
+## Walk-speed plugin
 
-A walk-speed plugin should:
+`Mablackguards.CombatWalkSpeed` reads `CombatWalkWindow.Current.IsOpen`.
 
-1. Depend on this detector.
-2. Apply speed only while `CombatWalkWindow.Current.IsOpen` is true.
-3. Restore the previous speed as soon as the window closes.
-4. Leave music pitch at 1.
+While the window is open it:
 
-Prefer raising the walker's move and animation speed. Use gated `Time.timeScale` only if those hooks stay closed. If `timeScale` is used, restore the game's previous value and do not copy that scale onto music sources.
+1. Saves each walking unit's `MobileObject._speed` and `_turnSpeed`.
+2. Multiplies those fields by `WalkSpeed` (default 2).
+3. Calls `ObjectAnimator.MultiplySpeedScales` with the same multiplier so the walk clip keeps up with the faster movement.
+
+A live 2x test that only wrote `speedScale` left the walk at the same duration as the 1x baseline, even though the property read back as 2.00. `_speed` and `_turnSpeed` are the fields `WalkSection` and `TurnTo` read while the unit is moving. `get_speed` returns `_speed` alone, so raising `_speed` also covers callers that use the property.
+
+When the unit stops, the window closes, or the plugin unloads, it restores the saved speeds and divides the animator scales back. Options > Game has a Combat walk speed row that uses the same On/Off spinner as Tutorial. Saving that panel writes the setting. Restore defaults turns it back on. The plugin never writes `Time.timeScale`, `AudioSource.pitch`, or `AudioListener.pause`.
+
+A one-hex combat walk still includes turn-in-place and other setup that is not pure translation, so a 2x multiplier shortens the window without always cutting it in half.
 
 ## Music check
 
@@ -76,12 +83,14 @@ Unity 4 does not change `AudioSource.pitch` or `AudioSettings.dspTime` with `Tim
 
 The debug plugin's music snapshot is the first check: during a logged walk window, clip name, pitch, and playback time should keep moving at normal rate, and the next clip should not start just because a unit walked.
 
-## First combat test
+## Combat test
 
-1. Install this debug plugin beside the existing battle-speed plugin, or by itself.
+1. Install the debug plugin, the walk-speed plugin, or both.
 2. Enter a battle and let one unit walk.
 3. Read `BepInEx\LogOutput.log` for `Walk window open` and `Walk window closed`.
-4. Confirm the overlay matches what the unit is doing.
-5. Confirm the music snapshot pitch stays 1 and the clip does not restart.
+4. With the speed plugin loaded, confirm `Walk speed applied` during the walk and `Walk speed restored` after it.
+5. Confirm the overlay matches what the unit is doing.
+6. Confirm the music snapshot pitch stays 1 and the clip does not restart.
+7. Confirm `Time.timeScale` stays 1 during the walk.
 
 If battle enter never logs, the battle probe is wrong. If battle logs but the walk window never opens, the walk probe is wrong. Those two failures tell the next edit where to look.

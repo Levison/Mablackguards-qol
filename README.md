@@ -33,13 +33,15 @@ If a runtime is missing, run the CMD as administrator.
 
 Launch the game through Steam. Press **F8** to cycle time scale through 1x, 2x, and 3x. Speeds above 1x show a small `Speed 2x` or `Speed 3x` label in the top-left of the player window. The game window must be focused. Steam's Friends List can steal that focus on the cloud desktop.
 
+The installer also copies `Mablackguards.CombatWalkSpeed`. While a unit is walking in combat, that plugin multiplies walk speed, turn speed, and the walk animation. Options > Game has a **Combat walk speed** On/Off row. Default multiplier is 2x. It does not change `Time.timeScale` or music pitch.
+
 ## Build a release package
 
 ```bat
 powershell -NoProfile -ExecutionPolicy Bypass -File tools\build-release.ps1
 ```
 
-That writes `dist\Install-Mablackguards.cmd`, `dist\Mablackguards-qol.zip`, and `dist\SHA256SUMS.txt`. Pass `-GameDir` to compile the plugin against the installed game assemblies. Without the game, the build uses the compile-only references in `refs\` and retargets the plugin to the Unity mscorlib identity.
+That writes `dist\Install-Mablackguards.cmd`, `dist\Mablackguards-qol.zip`, and `dist\SHA256SUMS.txt`. Pass `-GameDir` to compile the plugins against the installed game assemblies. Without the game, the build uses the compile-only references in `refs\` and retargets the plugins to the Unity mscorlib identity.
 
 The GitHub Actions workflow publishes those three files to the latest release whenever `main` changes.
 
@@ -52,16 +54,35 @@ tools\build-patcher.bat "C:\Program Files (x86)\Steam\steamapps\common\Blackguar
 tools\build-plugin.bat "C:\Program Files (x86)\Steam\steamapps\common\Blackguards 2"
 ```
 
-## Combat walk debug sketch
+## Combat walk plugins
 
-[DESIGN.md](DESIGN.md) describes the shared walk-window gate. `Mablackguards.CombatWalkDebug` is the first plugin on that gate. It logs battle enter/exit, walk-window open/close, and a music snapshot. It does not change speed or audio.
+[DESIGN.md](DESIGN.md) describes the shared walk-window gate. `Mablackguards.CombatWalkDebug` logs battle enter/exit, walk-window open/close, and a music snapshot. It does not change speed or audio.
+
+`Mablackguards.CombatWalkSpeed` uses the same gate. While a unit is walking in combat it multiplies `MobileObject` walk speed, turn speed, and the unit animator speed. It restores those values when the walk ends. It does not change `Time.timeScale` or music pitch. Options > Game has a **Combat walk speed** On/Off row. Default multiplier is 2x.
 
 ```bat
 tools\build-combat-walk-debug.bat "C:\Program Files (x86)\Steam\steamapps\common\Blackguards 2"
+tools\build-combat-walk-speed.bat "C:\Program Files (x86)\Steam\steamapps\common\Blackguards 2"
 copy bin\Mablackguards.CombatWalkDebug.dll "C:\Program Files (x86)\Steam\steamapps\common\Blackguards 2\BepInEx\plugins\"
+copy bin\Mablackguards.CombatWalkSpeed.dll "C:\Program Files (x86)\Steam\steamapps\common\Blackguards 2\BepInEx\plugins\"
 ```
 
-In a battle, `BepInEx\LogOutput.log` should show `Walk window open` while a unit is moving. **F9** toggles the overlay. This sketch has not been run in combat yet.
+In a battle, `BepInEx\LogOutput.log` should show `Walk window open` and `Walk speed applied` while a unit is moving. **F9** toggles the overlays.
+
+## Inspection tools
+
+These scripts were used to reverse the walk and Options hooks on Unity 4 / Mono 2.0, where ILSpy and dnSpy were not available:
+
+```bat
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\dump-members.ps1 -Type MobileObject,ObjectAnimator
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\dump-il.ps1 -Type MobileObject -Method get_speed
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\capture-game.ps1 -OutFile game.png
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\click-game.ps1 -X 512 -Y 430
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\hover-game.ps1 -X 320 -Y 445
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\send-game-key.ps1 -Vk 13
+```
+
+Pass `-GameDir` when the game is not in the default Steam folder. Click, hover, and key coordinates are desktop pixels.
 
 ## Notes
 
