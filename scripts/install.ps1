@@ -285,7 +285,7 @@ try {
 
     Write-Host ""
     Write-Host 'Install complete.'
-    Write-Host 'Launch Blackguards 2 through Steam. Press F8 to cycle battle speed.'
+    Write-Host 'Set Steam to Offline Mode, then launch Blackguards 2 through Steam. Press F8 to cycle battle speed.'
     exit 0
 } catch {
     Write-Host ""

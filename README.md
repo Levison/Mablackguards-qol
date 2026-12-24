@@ -11,8 +11,9 @@ The full replication notes, including runtime installs, crash symptoms, and the 
 ## Install on another PC
 
 1. Install Blackguards 2 from Steam and leave Steam signed in.
-2. Download [Install-Mablackguards.cmd](https://github.com/Levison/Mablackguards-qol/releases/latest/download/Install-Mablackguards.cmd) from the latest release.
-3. Close the game, then run the CMD. If the game is not in the default Steam library, pass the folder:
+2. Set Steam to Offline Mode.
+3. Download [Install-Mablackguards.cmd](https://github.com/Levison/Mablackguards-qol/releases/latest/download/Install-Mablackguards.cmd) from the latest release.
+4. Close the game, then run the CMD. If the game is not in the default Steam library, pass the folder:
 
 ```bat
 Install-Mablackguards.cmd "D:\SteamLibrary\steamapps\common\Blackguards 2"
@@ -29,7 +30,7 @@ The CMD always downloads the latest `Mablackguards-qol.zip` from this repository
 
 If a runtime is missing, run the CMD as administrator. Close Blackguards 2 before installing.
 
-Launch the game through Steam. Press **F8** to cycle time scale through 1x, 2x, and 3x.
+Launch the game through Steam. Press **F8** to cycle time scale through 1x, 2x, and 3x. Speeds above 1x show a small `Speed 2x` or `Speed 3x` label in the top-left of the player window. The game window must be focused. Steam's Friends List can steal that focus on this machine.
 
 ## Build a release package
 
