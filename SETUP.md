@@ -1,8 +1,10 @@
 # Setup notes
 
-These notes record the path that got Blackguards 2 running with BepInEx on a Windows Server 2022 cloud machine, and the failures that came before it. Use them to repeat the setup without rediscovering the Unity 4 crashes.
+These notes cover installing BepInEx and the QoL plugins into an existing Blackguards 2 install, then checking that the game still reaches the menu.
 
-The working result, confirmed again after the game was reinstalled on a later session:
+Cloud-machine preparation lives in [`.cursor/environment.json`](.cursor/environment.json). A Build uses that file to install the 32-bit runtimes and the Steam client, and to start Steam when an agent boots. Sign in to Steam and install Blackguards 2 yourself. Do not put Steam credentials in chat, logs, or this repo.
+
+The working result, confirmed after the game was available on the test machine:
 
 - Vanilla game reached the title screen.
 - Patched BepInEx 5.4.23.6 loaded the battle-speed plugin.
@@ -27,47 +29,15 @@ The working result, confirmed again after the game was reinstalled on a later se
 
 Useful game types seen while inspecting the assemblies: `BattleController`, `BattleManager`, `IgnoreTimeScale`, `AnimationSpeedEffect`, `BattleCameraController`.
 
-## Machine constraints that mattered
+## Prerequisites
 
-The test machine was Windows Server 2022 Datacenter 10.0.20348, 64-bit, with a Virtual Display Driver and no dedicated GPU. The desktop was 1024x768. DirectX 9 ran through the software path. The game still reached the title screen and the main menu.
+Blackguards 2 must already be installed. Close the game before installing the toolkit. After the game is installed, set Steam to Offline Mode before launching or testing. The game window has to be focused for keys such as F8 to reach the plugin.
 
-A fresh Windows image was missing the 32-bit legacy runtimes the game loads:
+On a cloud Windows machine, wait until the environment Build has installed the runtimes and the Steam client. A person still signs in and installs the game. After that install, set Steam to Offline Mode. The environment `start` script launches Steam with `-offline` when `Blackguards 2.exe` is already present.
 
-- `d3dx9_43.dll`
-- `xinput1_3.dll`
-- `XAudio2_7.dll`
-- `X3DAudio1_7.dll`
-- Visual C++ 2010 x86
-- Visual C++ 2013 x86
+On another Windows PC, install the game from Steam, then use the release installer. That installer installs missing 32-bit runtimes itself.
 
-The DirectX June 2010 redistributable supplies the four DLLs above. After install they should exist under `C:\Windows\SysWOW64\`. The Steamworks Common Redistributables folder can also supply the Visual C++ packages once Steam is installed. The official Microsoft packages work too:
-
-- DirectX: `https://www.microsoft.com/en-us/download/details.aspx?id=8109`, file `directx_Jun2010_redist.exe`
-- VC++ 2010 x86: `vcredist_x86.exe`
-- VC++ 2013 x86: `vcredist_x86.exe`
-
-Silent installs that worked:
-
-```bat
-directx_Jun2010_redist.exe /Q /T:%TEMP%\dxredist
-%TEMP%\dxredist\DXSETUP.exe /silent
-vcredist2010_x86.exe /q /norestart
-vcredist2013_x86.exe /install /quiet /norestart
-```
-
-Extract the DirectX package into its own folder. Do not extract it on top of Downloads.
-
-Windows audio services were stopped on the first test machine. Treat missing game audio as a machine issue until those services and `XAudio2_7` are both present.
-
-## Steam
-
-Install the official Windows client, not a third-party build. The installer that worked was `SteamSetup.exe` from `https://cdn.cloudflare.steamstatic.com/client/installer/SteamSetup.exe`, Authenticode-signed by Valve Corp. Silent install: `SteamSetup.exe /S`. Default location: `C:\Program Files (x86)\Steam\steam.exe`.
-
-A person has to sign in on the remote desktop. Do not put Steam credentials in chat, logs, or this repo. Do not create a Steam account from the agent. Do not download Blackguards 2 until that sign-in is done.
-
-Leave Steam running while testing. The first client launch downloads an update of a few hundred megabytes and then shows **Sign in to Steam**.
-
-After Blackguards 2 is installed, set Steam to Offline Mode before the next launch or test. Sign-in and the game download still need Steam online. In the Steam client, open **Steam** and choose **Go Offline...**, then confirm.
+The test machine was Windows Server 2022. DirectX 9 ran through the software path. Windows audio services were stopped on the first test machine. Treat missing game audio as a machine issue until those services and `XAudio2_7` are both present.
 
 ## What failed
 
@@ -96,22 +66,23 @@ Type = MonoBehaviour
 
 The default value is `Application`. Leave the `Method` value that BepInEx wrote. On this install that value was `.cctor`.
 
-## Other PC install
+## Release install
 
-On another Windows PC, use the release installer instead of repeating the manual steps below.
+Use the release installer instead of repeating the manual steps below.
 
-1. Install Blackguards 2 from Steam.
-2. Set Steam to Offline Mode.
-3. Download `Install-Mablackguards.cmd` from the latest GitHub release: `https://github.com/Levison/Mablackguards-qol/releases/latest/download/Install-Mablackguards.cmd`
-4. Close the game and run the CMD. Pass the game folder if Steam did not install it in the default library.
+1. Close the game.
+2. Download `Install-Mablackguards.cmd` from the latest GitHub release: `https://github.com/Levison/Mablackguards-qol/releases/latest/download/Install-Mablackguards.cmd`
+3. Run the CMD. Pass the game folder if Steam did not install it in the default library.
 
 The CMD always downloads the latest `Mablackguards-qol.zip` from this repository and checks the published SHA256. The installer inside that zip installs missing 32-bit runtimes, installs BepInEx 5.4.23.6 x86, patches `ThreadingHelper.Initialize`, sets `[Preloader.Entrypoint] Type = MonoBehaviour`, and copies the plugin DLLs into the game's `BepInEx\plugins` folder.
 
 `tools\build-release.ps1` builds that zip. The release workflow publishes it when `main` changes.
 
+On a cloud machine where the game is already present, `.cursor\install.ps1` builds that same zip from the checked-out source and runs the packaged installer. If the game is missing, it exits successfully and leaves the toolkit uninstalled.
+
 ## Working install order
 
-1. After the game install, set Steam to Offline Mode. Then confirm the vanilla game launches and reaches **Press any key to enter**. If this fails, fix runtimes and graphics before touching BepInEx.
+1. Confirm the vanilla game launches and reaches **Press any key to enter**. If this fails, the game or its runtimes are not ready yet.
 2. Close the game. Extract `BepInEx_win_x86_5.4.23.6.zip` into the game folder so `winhttp.dll`, `doorstop_config.ini`, and `BepInEx\` sit next to `Blackguards 2.exe`.
 3. Back up the stock loader DLL:
 
@@ -214,40 +185,15 @@ Input that was actually tried:
 
 OCR on the 1024x768 frame missed the small menu labels until the menu region was cropped and scaled 3x. **New Game** sat near `(520, 412)` on that frame. Treat that point as a hint for this resolution, then confirm with a screenshot.
 
-## After a reboot or machine reset
+## After a machine reset
 
-The game was not removed by a Steam uninstall. During the first successful test, Blackguards 2 was installed and running. Later the Steam folder, the game, and the running process were gone, and the Windows session had been replaced. There is no uninstall record for Steam or the game. The Steam client currently on the machine is a fresh install created after that loss, and `steamapps` does not exist until someone signs in and installs a game again.
+A Build restores the Steam client and the 32-bit runtimes. It does not restore a Steam sign-in or the Blackguards 2 files. After the VM disk is replaced, sign in, install the game, set Steam to Offline Mode, and install the toolkit again.
 
-This environment boots from a saved build snapshot. That snapshot does not contain Steam or Blackguards 2, because both were installed during the agent session. A session install lasts only while that VM disk lasts. The git checkout is the durable part.
-
-Workaround:
-
-1. Sign in to Steam on the remote desktop.
-2. Reinstall Blackguards 2.
-3. Set Steam to Offline Mode.
-4. Reapply the runtime, BepInEx, and plugin steps in this file.
-5. If the VM is replaced again, repeat from the sign-in. Do not expect `C:\Program Files (x86)\Steam` to still be there.
-
-A later session did this. After Steam sign-in and a fresh Blackguards 2 install, the same runtime, patch, and plugin steps brought the game back to the main menu with the battle-speed plugin loaded.
-
-Putting the DirectX and Visual C++ redistributables, and the Steam client, into the environment build would make the next boot shorter. The game download still needs a Steam sign-in, and it still disappears if the VM disk is replaced.
-
-Before repeating BepInEx work, check all of these:
-
-- `C:\Program Files (x86)\Steam\steam.exe`
-- `...\Blackguards 2\Blackguards 2.exe`
-- `C:\Program Files (x86)\Steam\steamapps`
-- `C:\Windows\SysWOW64\d3dx9_43.dll`
-- `C:\Windows\SysWOW64\xinput1_3.dll`
-- Steam is signed in
-- After the game install, Steam is in Offline Mode
+Before repeating BepInEx work, check that `Blackguards 2.exe` exists and that Steam is in Offline Mode.
 
 ## Fast checklist
 
-1. Install DirectX June 2010 and VC++ 2010/2013 x86 if the SysWOW64 DLLs are missing.
-2. Install Steam, sign in on the desktop, install Blackguards 2, set Steam to Offline Mode, then launch vanilla once.
-3. Install BepInEx 5.4.23.6 x86, keep `BepInEx.dll.original`, run the ThreadingHelper patcher.
-4. Launch once with no plugins and confirm the title screen.
-5. Set `Preloader.Entrypoint` `Type = MonoBehaviour`.
-6. Build the plugin against the game assemblies, copy it into `BepInEx\plugins`, launch, press F8, read `LogOutput.log`.
-7. If keys do nothing, minimize Steam's Friends List and confirm `Blackguards 2` is the foreground window, then press F8 again. At 2x the player window should show `Speed 2x`.
+1. Confirm Blackguards 2 is installed and Steam is in Offline Mode.
+2. Install the toolkit with the release CMD, or with `.cursor\install.ps1` on a cloud checkout.
+3. Launch through Steam, focus the `Blackguards 2` window, press F8, and read `BepInEx\LogOutput.log`.
+4. If keys do nothing, minimize Steam's Friends List and confirm `Blackguards 2` is the foreground window, then press F8 again. At 2x the player window should show `Speed 2x`.
