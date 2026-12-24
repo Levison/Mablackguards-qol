@@ -71,6 +71,14 @@ namespace Mablackguards.CombatWalkSpeed
             current.SyncPanel(__instance, true);
         }
 
+        public static void AfterActivateFinished(object __instance)
+        {
+            if (current == null || __instance == null)
+                return;
+            current.SyncPanel(__instance, true);
+            current.HookSpinnerChange(__instance as Component);
+        }
+
         public static void AfterConfirmSave(object __instance)
         {
             if (current == null || __instance == null)
@@ -118,8 +126,12 @@ namespace Mablackguards.CombatWalkSpeed
             try
             {
                 Component spinner = EnsureRow(component);
-                if (spinner != null && applySavedValue)
-                    SetSpinnerEnabled(spinner, speedEnabled.Value);
+                if (spinner != null)
+                {
+                    HookSpinnerChange(component);
+                    if (applySavedValue)
+                        SetSpinnerEnabled(spinner, speedEnabled.Value);
+                }
             }
             catch (Exception ex)
             {
@@ -237,9 +249,13 @@ namespace Mablackguards.CombatWalkSpeed
         {
             if (previous != null)
             {
-                Vector3 delta = source.localPosition - previous.localPosition;
-                if (Math.Abs(delta.y) >= 1f)
-                    return new Vector3(0f, delta.y, 0f);
+                Vector3 localDelta = source.localPosition - previous.localPosition;
+                if (Math.Abs(localDelta.y) >= 1f)
+                    return new Vector3(0f, localDelta.y, 0f);
+
+                Vector3 worldDelta = source.position - previous.position;
+                if (Math.Abs(worldDelta.y) >= 1f)
+                    return new Vector3(0f, worldDelta.y, 0f);
             }
             return new Vector3(0f, -40f, 0f);
         }
@@ -378,6 +394,31 @@ namespace Mablackguards.CombatWalkSpeed
             field.SetValue(panel, Delegate.Combine(existing, added));
         }
 
+        private void HookSpinnerChange(Component panel)
+        {
+            Component spinner = FindInjectedSpinner(panel);
+            if (spinner == null || panelType == null || spinnerType == null)
+                return;
+
+            FieldInfo changeField = spinnerType.GetField("onStateChange", InstanceFlags);
+            MethodInfo changeMethod = panelType.GetMethod("OnSpinnerChange", InstanceFlags);
+            if (changeField == null || changeMethod == null)
+                return;
+
+            Delegate added = Delegate.CreateDelegate(changeField.FieldType, panel, changeMethod);
+            Delegate existing = changeField.GetValue(spinner) as Delegate;
+            if (existing != null)
+            {
+                Delegate[] list = existing.GetInvocationList();
+                for (int i = 0; i < list.Length; i++)
+                {
+                    if (list[i].Target == panel && list[i].Method.Name == "OnSpinnerChange")
+                        return;
+                }
+            }
+            changeField.SetValue(spinner, Delegate.Combine(existing, added));
+        }
+
         private void RefreshPanelWidgets(Component panel)
         {
             MethodInfo refresh = panel.GetType().GetMethod("RefreshWidgets", InstanceFlags);
@@ -501,6 +542,7 @@ namespace Mablackguards.CombatWalkSpeed
                 }
 
                 PatchOne(harmony, patch, harmonyMethodType, "RefreshValues", "AfterRefreshValues", false);
+                PatchOne(harmony, patch, harmonyMethodType, "ActivateFinished", "AfterActivateFinished", false);
                 PatchOne(harmony, patch, harmonyMethodType, "OnConfirmSaveChanges", "AfterConfirmSave", false);
                 PatchOne(harmony, patch, harmonyMethodType, "OnRestoreDefaultClick", "BeforeRestoreDefaults", true);
                 harmonyPatched = true;
