@@ -412,7 +412,7 @@ namespace Mablackguards.CombatWalkSpeed
                 Delegate[] list = existing.GetInvocationList();
                 for (int i = 0; i < list.Length; i++)
                 {
-                    if (list[i].Target == panel && list[i].Method.Name == "OnSpinnerChange")
+                    if (object.ReferenceEquals(list[i].Target, panel) && list[i].Method.Name == "OnSpinnerChange")
                         return;
                 }
             }

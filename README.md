@@ -33,13 +33,15 @@ If a runtime is missing, run the CMD as administrator.
 
 Launch the game through Steam. Press **F8** to cycle time scale through 1x, 2x, and 3x. Speeds above 1x show a small `Speed 2x` or `Speed 3x` label in the top-left of the player window. The game window must be focused. Steam's Friends List can steal that focus on the cloud desktop.
 
+The installer also copies `Mablackguards.CombatWalkSpeed`. While a unit is walking in combat, that plugin multiplies walk speed, turn speed, and the walk animation. Options > Game has a **Combat walk speed** On/Off row. Default multiplier is 2x. It does not change `Time.timeScale` or music pitch.
+
 ## Build a release package
 
 ```bat
 powershell -NoProfile -ExecutionPolicy Bypass -File tools\build-release.ps1
 ```
 
-That writes `dist\Install-Mablackguards.cmd`, `dist\Mablackguards-qol.zip`, and `dist\SHA256SUMS.txt`. Pass `-GameDir` to compile the plugin against the installed game assemblies. Without the game, the build uses the compile-only references in `refs\` and retargets the plugin to the Unity mscorlib identity.
+That writes `dist\Install-Mablackguards.cmd`, `dist\Mablackguards-qol.zip`, and `dist\SHA256SUMS.txt`. Pass `-GameDir` to compile the plugins against the installed game assemblies. Without the game, the build uses the compile-only references in `refs\` and retargets the plugins to the Unity mscorlib identity.
 
 The GitHub Actions workflow publishes those three files to the latest release whenever `main` changes.
 
@@ -66,6 +68,21 @@ copy bin\Mablackguards.CombatWalkSpeed.dll "C:\Program Files (x86)\Steam\steamap
 ```
 
 In a battle, `BepInEx\LogOutput.log` should show `Walk window open` and `Walk speed applied` while a unit is moving. **F9** toggles the overlays.
+
+## Inspection tools
+
+These scripts were used to reverse the walk and Options hooks on Unity 4 / Mono 2.0, where ILSpy and dnSpy were not available:
+
+```bat
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\dump-members.ps1 -Type MobileObject,ObjectAnimator
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\dump-il.ps1 -Type MobileObject -Method get_speed
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\capture-game.ps1 -OutFile game.png
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\click-game.ps1 -X 512 -Y 430
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\hover-game.ps1 -X 320 -Y 445
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\send-game-key.ps1 -Vk 13
+```
+
+Pass `-GameDir` when the game is not in the default Steam folder. Click, hover, and key coordinates are desktop pixels.
 
 ## Notes
 
