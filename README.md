@@ -11,8 +11,9 @@ The full replication notes, including runtime installs, crash symptoms, and the 
 ## Install on another PC
 
 1. Install Blackguards 2 from Steam and leave Steam signed in.
-2. Download [Install-Mablackguards.cmd](https://github.com/Levison/Mablackguards-qol/releases/latest/download/Install-Mablackguards.cmd) from the latest release.
-3. Close the game, then run the CMD. If the game is not in the default Steam library, pass the folder:
+2. Set Steam to Offline Mode.
+3. Download [Install-Mablackguards.cmd](https://github.com/Levison/Mablackguards-qol/releases/latest/download/Install-Mablackguards.cmd) from the latest release.
+4. Close the game, then run the CMD. If the game is not in the default Steam library, pass the folder:
 
 ```bat
 Install-Mablackguards.cmd "D:\SteamLibrary\steamapps\common\Blackguards 2"

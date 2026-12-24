@@ -67,6 +67,8 @@ A person has to sign in on the remote desktop. Do not put Steam credentials in c
 
 Leave Steam running while testing. The first client launch downloads an update of a few hundred megabytes and then shows **Sign in to Steam**.
 
+After Blackguards 2 is installed, set Steam to Offline Mode before the next launch or test. Sign-in and the game download still need Steam online. In the Steam client, open **Steam** and choose **Go Offline...**, then confirm.
+
 ## What failed
 
 ### Stock BepInEx 5.4.23.6
@@ -99,8 +101,9 @@ The default value is `Application`. Leave the `Method` value that BepInEx wrote.
 On another Windows PC, use the release installer instead of repeating the manual steps below.
 
 1. Install Blackguards 2 from Steam.
-2. Download `Install-Mablackguards.cmd` from the latest GitHub release: `https://github.com/Levison/Mablackguards-qol/releases/latest/download/Install-Mablackguards.cmd`
-3. Close the game and run the CMD. Pass the game folder if Steam did not install it in the default library.
+2. Set Steam to Offline Mode.
+3. Download `Install-Mablackguards.cmd` from the latest GitHub release: `https://github.com/Levison/Mablackguards-qol/releases/latest/download/Install-Mablackguards.cmd`
+4. Close the game and run the CMD. Pass the game folder if Steam did not install it in the default library.
 
 The CMD always downloads the latest `Mablackguards-qol.zip` from this repository and checks the published SHA256. The installer inside that zip installs missing 32-bit runtimes, installs BepInEx 5.4.23.6 x86, patches `ThreadingHelper.Initialize`, sets `[Preloader.Entrypoint] Type = MonoBehaviour`, and copies the plugin DLLs into the game's `BepInEx\plugins` folder.
 
@@ -108,7 +111,7 @@ The CMD always downloads the latest `Mablackguards-qol.zip` from this repository
 
 ## Working install order
 
-1. Confirm the vanilla game launches and reaches **Press any key to enter**. If this fails, fix runtimes and graphics before touching BepInEx.
+1. After the game install, set Steam to Offline Mode. Then confirm the vanilla game launches and reaches **Press any key to enter**. If this fails, fix runtimes and graphics before touching BepInEx.
 2. Close the game. Extract `BepInEx_win_x86_5.4.23.6.zip` into the game folder so `winhttp.dll`, `doorstop_config.ini`, and `BepInEx\` sit next to `Blackguards 2.exe`.
 3. Back up the stock loader DLL:
 
@@ -221,8 +224,9 @@ Workaround:
 
 1. Sign in to Steam on the remote desktop.
 2. Reinstall Blackguards 2.
-3. Reapply the runtime, BepInEx, and plugin steps in this file.
-4. If the VM is replaced again, repeat from the sign-in. Do not expect `C:\Program Files (x86)\Steam` to still be there.
+3. Set Steam to Offline Mode.
+4. Reapply the runtime, BepInEx, and plugin steps in this file.
+5. If the VM is replaced again, repeat from the sign-in. Do not expect `C:\Program Files (x86)\Steam` to still be there.
 
 A later session did this. After Steam sign-in and a fresh Blackguards 2 install, the same runtime, patch, and plugin steps brought the game back to the main menu with the battle-speed plugin loaded.
 
@@ -236,11 +240,12 @@ Before repeating BepInEx work, check all of these:
 - `C:\Windows\SysWOW64\d3dx9_43.dll`
 - `C:\Windows\SysWOW64\xinput1_3.dll`
 - Steam is signed in
+- After the game install, Steam is in Offline Mode
 
 ## Fast checklist
 
 1. Install DirectX June 2010 and VC++ 2010/2013 x86 if the SysWOW64 DLLs are missing.
-2. Install Steam, sign in on the desktop, install Blackguards 2, launch vanilla once.
+2. Install Steam, sign in on the desktop, install Blackguards 2, set Steam to Offline Mode, then launch vanilla once.
 3. Install BepInEx 5.4.23.6 x86, keep `BepInEx.dll.original`, run the ThreadingHelper patcher.
 4. Launch once with no plugins and confirm the title screen.
 5. Set `Preloader.Entrypoint` `Type = MonoBehaviour`.
