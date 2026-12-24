@@ -52,16 +52,20 @@ tools\build-patcher.bat "C:\Program Files (x86)\Steam\steamapps\common\Blackguar
 tools\build-plugin.bat "C:\Program Files (x86)\Steam\steamapps\common\Blackguards 2"
 ```
 
-## Combat walk debug sketch
+## Combat walk plugins
 
-[DESIGN.md](DESIGN.md) describes the shared walk-window gate. `Mablackguards.CombatWalkDebug` is the first plugin on that gate. It logs battle enter/exit, walk-window open/close, and a music snapshot. It does not change speed or audio.
+[DESIGN.md](DESIGN.md) describes the shared walk-window gate. `Mablackguards.CombatWalkDebug` logs battle enter/exit, walk-window open/close, and a music snapshot. It does not change speed or audio.
+
+`Mablackguards.CombatWalkSpeed` uses the same gate. While a unit is walking in combat it multiplies `MobileObject` walk speed, turn speed, and the unit animator speed. It restores those values when the walk ends. It does not change `Time.timeScale` or music pitch. **F10** toggles the speedup. Default multiplier is 2x.
 
 ```bat
 tools\build-combat-walk-debug.bat "C:\Program Files (x86)\Steam\steamapps\common\Blackguards 2"
+tools\build-combat-walk-speed.bat "C:\Program Files (x86)\Steam\steamapps\common\Blackguards 2"
 copy bin\Mablackguards.CombatWalkDebug.dll "C:\Program Files (x86)\Steam\steamapps\common\Blackguards 2\BepInEx\plugins\"
+copy bin\Mablackguards.CombatWalkSpeed.dll "C:\Program Files (x86)\Steam\steamapps\common\Blackguards 2\BepInEx\plugins\"
 ```
 
-In a battle, `BepInEx\LogOutput.log` should show `Walk window open` while a unit is moving. **F9** toggles the overlay. This sketch has not been run in combat yet.
+In a battle, `BepInEx\LogOutput.log` should show `Walk window open` and `Walk speed applied` while a unit is moving. **F9** toggles the overlays.
 
 ## Notes
 

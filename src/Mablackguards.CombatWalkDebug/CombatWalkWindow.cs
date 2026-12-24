@@ -13,6 +13,7 @@ namespace Mablackguards.CombatWalkDebug
         private static readonly CombatWalkSnapshot State = new CombatWalkSnapshot();
         private static readonly Dictionary<int, Vector3> LastPositions = new Dictionary<int, Vector3>();
 
+        private static int lastTickFrame = -1;
         private static bool typesResolved;
         private static Type battleControllerType;
         private static Type battleManagerType;
@@ -44,6 +45,10 @@ namespace Mablackguards.CombatWalkDebug
 
         public static void Tick(float moveEpsilon)
         {
+            if (Time.frameCount == lastTickFrame)
+                return;
+            lastTickFrame = Time.frameCount;
+
             ResolveTypes();
 
             string battleSignal;
