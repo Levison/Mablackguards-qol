@@ -155,5 +155,8 @@ if (Test-Path $SteamExe) {
     Write-Host "Steam installed at $SteamExe"
 }
 
+. (Join-Path $PSScriptRoot 'steam-client.ps1')
+Complete-SteamClientInstall
+
 Write-Host 'Base install complete. Steam sign-in and the Blackguards 2 download stay outside this script.'
 exit 0

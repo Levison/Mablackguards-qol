@@ -2,7 +2,7 @@
 
 These notes cover installing BepInEx and the QoL plugins into an existing Blackguards 2 install, then checking that the game still reaches the menu.
 
-Cloud-machine preparation lives in [`.cursor/environment.json`](.cursor/environment.json). A Build uses that file to install the 32-bit runtimes and the Steam client, and to start Steam when an agent boots. Sign in to Steam and install Blackguards 2 yourself. Do not put Steam credentials in chat, logs, or this repo.
+Cloud-machine preparation lives in [`.cursor/environment.json`](.cursor/environment.json). A Build uses that file to install the 32-bit runtimes, finish the Steam client update, and build the mod toolkit. Sign in to Steam and install Blackguards 2 yourself. Do not put Steam credentials in chat, logs, or this repo.
 
 The working result, confirmed after the game was available on the test machine:
 
@@ -33,7 +33,7 @@ Useful game types seen while inspecting the assemblies: `BattleController`, `Bat
 
 Blackguards 2 must already be installed. Close the game before installing the toolkit. After the game is installed, set Steam to Offline Mode before launching or testing. The game window has to be focused for keys such as F8 to reach the plugin.
 
-On a cloud Windows machine, wait until the environment Build has installed the runtimes and the Steam client. A person still signs in and installs the game. After that install, set Steam to Offline Mode. The environment `start` script launches Steam with `-offline` when `Blackguards 2.exe` is already present.
+On a cloud Windows machine, wait until the environment Build has installed the runtimes and finished the Steam client update. `SteamSetup.exe /S` installs only the bootstrapper, so the Build launches Steam once, waits for `package\steam_client_win32.installed`, and closes Steam without signing in. A person still signs in and installs the game. After that install, set Steam to Offline Mode. Steam has no `-offline` launch flag. The setup scripts set `WantsOfflineMode` to `1` in `Steam\config\loginusers.vdf` when `Blackguards 2.exe` is present and Steam has a remembered login.
 
 On another Windows PC, install the game from Steam, then use the release installer. That installer installs missing 32-bit runtimes itself.
 
@@ -78,7 +78,7 @@ The CMD always downloads the latest `Mablackguards-qol.zip` from this repository
 
 `tools\build-release.ps1` builds that zip. The release workflow publishes it when `main` changes.
 
-On a cloud machine where the game is already present, `.cursor\install.ps1` builds that same zip from the checked-out source and runs the packaged installer. If the game is missing, it exits successfully and leaves the toolkit uninstalled.
+On a cloud machine where the game is already present, `.cursor\install.ps1` builds that same zip from the checked-out source and runs the packaged installer. If the game is missing, it still builds the zip, then exits successfully and leaves the toolkit uninstalled.
 
 ## Working install order
 
@@ -187,7 +187,7 @@ OCR on the 1024x768 frame missed the small menu labels until the menu region was
 
 ## After a machine reset
 
-A Build restores the Steam client and the 32-bit runtimes. It does not restore a Steam sign-in or the Blackguards 2 files. After the VM disk is replaced, sign in, install the game, set Steam to Offline Mode, and install the toolkit again.
+A Build restores the updated Steam client, the 32-bit runtimes, and the built mod toolkit. It does not restore a Steam sign-in or the Blackguards 2 files. After the VM disk is replaced, sign in, install the game, and run `.cursor\install.ps1` again. That install sets Steam to Offline Mode when a remembered login is present.
 
 Before repeating BepInEx work, check that `Blackguards 2.exe` exists and that Steam is in Offline Mode.
 
