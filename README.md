@@ -6,14 +6,15 @@ The game is 32-bit Unity 4.6.2f1. Stock BepInEx 5.4.23.6 loads, then crashes in 
 
 BepInEx 6.0.0-pre.2 does not work here. HarmonyX fails during preload on this Mono 2.0 runtime.
 
-The full replication notes, including runtime installs, crash symptoms, and the checks that proved the setup, are in [SETUP.md](SETUP.md).
+Cloud-machine setup lives in [`.cursor/environment.json`](.cursor/environment.json). That file installs the 32-bit runtimes and the Steam client during a Build, and starts Steam when an agent boots. It does not sign in to Steam or download the game.
 
-## Install on another PC
+The mod and toolkit notes are in [SETUP.md](SETUP.md).
 
-1. Install Blackguards 2 from Steam and leave Steam signed in.
-2. Set Steam to Offline Mode.
-3. Download [Install-Mablackguards.cmd](https://github.com/Levison/Mablackguards-qol/releases/latest/download/Install-Mablackguards.cmd) from the latest release.
-4. Close the game, then run the CMD. If the game is not in the default Steam library, pass the folder:
+## Install the mod
+
+Blackguards 2 needs to be installed already. Set Steam to Offline Mode, then close the game.
+
+Download [Install-Mablackguards.cmd](https://github.com/Levison/Mablackguards-qol/releases/latest/download/Install-Mablackguards.cmd) from the latest release and run it. If the game is not in the default Steam library, pass the folder:
 
 ```bat
 Install-Mablackguards.cmd "D:\SteamLibrary\steamapps\common\Blackguards 2"
@@ -28,9 +29,9 @@ The CMD always downloads the latest `Mablackguards-qol.zip` from this repository
 - sets `[Preloader.Entrypoint] Type = MonoBehaviour`
 - copies the plugin DLLs into `BepInEx\plugins`
 
-If a runtime is missing, run the CMD as administrator. Close Blackguards 2 before installing.
+If a runtime is missing, run the CMD as administrator.
 
-Launch the game through Steam. Press **F8** to cycle time scale through 1x, 2x, and 3x. Speeds above 1x show a small `Speed 2x` or `Speed 3x` label in the top-left of the player window. The game window must be focused. Steam's Friends List can steal that focus on this machine.
+Launch the game through Steam. Press **F8** to cycle time scale through 1x, 2x, and 3x. Speeds above 1x show a small `Speed 2x` or `Speed 3x` label in the top-left of the player window. The game window must be focused. Steam's Friends List can steal that focus on the cloud desktop.
 
 ## Build a release package
 

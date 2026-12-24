@@ -1,0 +1,6 @@
+{
+  "platform": "windows",
+  "baseInstall": "Set-Location 'C:\\agent\\repos\\Mablackguards-qol'; powershell.exe -NoProfile -ExecutionPolicy Bypass -File '.\\.cursor\\base-install.ps1'; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }",
+  "install": "Set-Location 'C:\\agent\\repos\\Mablackguards-qol'; powershell.exe -NoProfile -ExecutionPolicy Bypass -File '.\\.cursor\\install.ps1'; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }",
+  "start": "Set-Location 'C:\\agent\\repos\\Mablackguards-qol'; powershell.exe -NoProfile -ExecutionPolicy Bypass -File '.\\.cursor\\start.ps1'"
+}
