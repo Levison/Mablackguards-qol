@@ -69,6 +69,17 @@ copy bin\Mablackguards.CombatWalkSpeed.dll "C:\Program Files (x86)\Steam\steamap
 
 In a battle, `BepInEx\LogOutput.log` should show `Walk window open` and `Walk speed applied` while a unit is moving. **F9** toggles the overlays.
 
+## Battle camera
+
+`Mablackguards.BattleCamera` is a separate plugin. It adds free battle-camera rotation, screen-relative pan, a wider zoom range, Home to center on the active unit, and Backspace to restore the authored facing. Q and E stay combat hotkeys. The plugin does not use the combat-walk gate and does not change the other plugins.
+
+```bat
+tools\build-battle-camera.bat "C:\Program Files (x86)\Steam\steamapps\common\Blackguards 2"
+copy bin\Mablackguards.BattleCamera.dll "C:\Program Files (x86)\Steam\steamapps\common\Blackguards 2\BepInEx\plugins\"
+```
+
+Hold the middle mouse button and drag, or hold Delete and End, to rotate. The mouse wheel still zooms, and Page Up / Page Down do the same. O toggles the overhead view.
+
 ## Inspection tools
 
 These scripts were used to reverse the walk and Options hooks on Unity 4 / Mono 2.0, where ILSpy and dnSpy were not available:
