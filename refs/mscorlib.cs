@@ -120,6 +120,7 @@ namespace System
         public System.Reflection.MethodInfo Method { get { return null; } }
         public static Delegate Combine(Delegate a, Delegate b) { return null; }
         public static Delegate CreateDelegate(Type type, object firstArgument, System.Reflection.MethodInfo method) { return null; }
+        public static Delegate CreateDelegate(Type type, System.Reflection.MethodInfo method) { return null; }
         public Delegate[] GetInvocationList() { return null; }
     }
     public abstract class MulticastDelegate : Delegate {}
@@ -130,6 +131,9 @@ namespace System
     {
         public static float Abs(float value) { return 0f; }
         public static int Abs(int value) { return 0; }
+        public static double Abs(double value) { return 0d; }
+        public static double Pow(double x, double y) { return 0d; }
+        public static double Log(double value) { return 0d; }
     }
     public static class Activator
     {

@@ -17,6 +17,7 @@ namespace UnityEngine
         public Component GetComponent(System.Type type) { return null; }
         public Component GetComponentInChildren(System.Type type) { return null; }
         public Component[] GetComponentsInChildren(System.Type type, bool includeInactive) { return null; }
+        public Collider collider { get { return null; } }
         public new static Object[] FindObjectsOfType(System.Type type) { return null; }
     }
 
@@ -29,6 +30,20 @@ namespace UnityEngine
         public Transform transform { get { return null; } }
         public Component GetComponent(System.Type type) { return null; }
         public Component GetComponentInChildren(System.Type type) { return null; }
+        public Component[] GetComponentsInChildren(System.Type type, bool includeInactive) { return null; }
+        public Collider collider { get { return null; } }
+    }
+
+    public class Collider : Component
+    {
+        public bool enabled { get { return false; } set {} }
+        public Bounds bounds { get { return new Bounds(); } }
+    }
+
+    public struct Bounds
+    {
+        public Vector3 min { get { return new Vector3(); } }
+        public Vector3 max { get { return new Vector3(); } }
     }
 
     public class Transform : Component
@@ -40,6 +55,13 @@ namespace UnityEngine
         public Quaternion localRotation { get { return new Quaternion(); } set {} }
         public Transform Find(string name) { return null; }
         public bool IsChildOf(Transform parent) { return false; }
+        public Vector3 InverseTransformPoint(Vector3 position) { return new Vector3(); }
+    }
+
+    public struct Vector2
+    {
+        public float x;
+        public float y;
     }
 
     public struct Vector3
