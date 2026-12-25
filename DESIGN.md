@@ -2,7 +2,7 @@
 
 This is the shared gate for plugins that should run only while a unit is walking in combat. The debug logger proved the window in a live battle. The walk-speed plugin uses the same gate.
 
-A live combat walk used `BattleController` and `MobileObject.isWalking`. `MobileObject.WalkSection` advances with `Time.deltaTime * _speed * _speedScale`. Turns use `_turnSpeed * _speedScale`, and the end-of-section turn uses `_turnSpeed` alone. `ObjectAnimator.MultiplySpeedScales` changes the playing clip speed. The speed plugin multiplies `_speed` and `_turnSpeed` and raises the animator. It does not write `Time.timeScale`.
+A live combat walk used `BattleController` and `MobileObject.isWalking`. `MobileObject.WalkSection` advances with `Time.deltaTime * _speed * _speedScale`. Turns use `_turnSpeed * _speedScale`, and the end-of-section turn uses `_turnSpeed` alone. `ObjectAnimator.MultiplySpeedScales` changes the playing clip speed. While the battle is live the speed plugin multiplies `_speed`, `_turnSpeed`, animator scales, camera pan speed, and projectile speed. `_speed` stays raised for the whole fight because walks, knockback, trip-back, scripted `ExternalMove`, and `MovementSequence` all read it. It does not write `Time.timeScale`. The full list is in [COMBAT_SPEED.md](COMBAT_SPEED.md).
 
 ## Window
 
@@ -67,13 +67,12 @@ It never writes `Time.timeScale`, `AudioSource.pitch`, or `AudioListener.pause`.
 
 While the window is open it:
 
-1. Saves each walking unit's `MobileObject._speed` and `_turnSpeed`.
-2. Multiplies those fields by `WalkSpeed` (default 2).
-3. Calls `ObjectAnimator.MultiplySpeedScales` with the same multiplier so the walk clip keeps up with the faster movement.
+1. Leaves `_speed`, turn speed, and animator scales to the battle-wide playback layer.
+2. Logs the walk window. It does not multiply `_speed` a second time.
 
 A live 2x test that only wrote `speedScale` left the walk at the same duration as the 1x baseline, even though the property read back as 2.00. `_speed` and `_turnSpeed` are the fields `WalkSection` and `TurnTo` read while the unit is moving. `get_speed` returns `_speed` alone, so raising `_speed` also covers callers that use the property.
 
-When the unit stops, the window closes, or the plugin unloads, it restores the saved speeds and divides the animator scales back. Options > Game has a Combat walk speed slider cloned from the Sound panel. The slider is logarithmic: `speed = 15^((t - 0.25) / 0.75)`, so normal 1x sits at about 25% of the track and the right end is 15x. Saving that panel writes the setting. Restore defaults sets 2x. The plugin never writes `Time.timeScale`, `AudioSource.pitch`, or `AudioListener.pause`.
+Battle-wide walk speed, turn speed, animator, camera, and projectile values stay raised until the battle ends or pause starts. Options > Game has a Combat speed slider cloned from the Sound panel. The slider is logarithmic: `speed = 15^((t - 0.25) / 0.75)`, so normal 1x sits at about 25% of the track and the right end is 15x. Saving that panel writes the setting. Restore defaults sets 2x. The plugin never writes `Time.timeScale`, `AudioSource.pitch`, or `AudioListener.pause`. `ObjectAnimator.Play` divides `currentHotSpot` and `currentLength` by clip speed, so attack and cast `WaitForSeconds` calls shorten when the animator scale rises.
 
 A one-hex combat walk still includes turn-in-place and other setup that is not pure translation, so a 2x multiplier shortens the window without always cutting it in half.
 

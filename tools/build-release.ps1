@@ -66,6 +66,7 @@ $plugins = @(
             (Join-Path $repo 'src\Mablackguards.CombatWalkDebug\CombatWalkSnapshot.cs'),
             (Join-Path $repo 'src\Mablackguards.CombatWalkDebug\CombatWalkWindow.cs'),
             (Join-Path $repo 'src\Mablackguards.CombatWalkSpeed\CombatWalkOptionsMenu.cs'),
+            (Join-Path $repo 'src\Mablackguards.CombatWalkSpeed\CombatPlaybackSpeed.cs'),
             (Join-Path $repo 'src\Mablackguards.CombatWalkSpeed\CombatWalkSpeedPlugin.cs')
         )
     }
