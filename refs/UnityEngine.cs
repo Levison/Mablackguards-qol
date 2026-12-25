@@ -55,6 +55,7 @@ namespace UnityEngine
         public Vector3 position { get { return new Vector3(); } set {} }
         public Vector3 localPosition { get { return new Vector3(); } set {} }
         public Vector3 localScale { get { return new Vector3(); } set {} }
+        public Vector3 lossyScale { get { return new Vector3(); } }
         public Quaternion localRotation { get { return new Quaternion(); } set {} }
         public Transform Find(string name) { return null; }
         public bool IsChildOf(Transform parent) { return false; }
@@ -108,6 +109,12 @@ namespace UnityEngine
         public static float realtimeSinceStartup { get { return 0f; } }
         public static int frameCount { get { return 0; } }
         public static float deltaTime { get { return 0f; } }
+    }
+
+    public class Camera : Behaviour
+    {
+        public static Camera main { get { return null; } }
+        public Vector3 WorldToScreenPoint(Vector3 position) { return new Vector3(); }
     }
 
     public enum KeyCode

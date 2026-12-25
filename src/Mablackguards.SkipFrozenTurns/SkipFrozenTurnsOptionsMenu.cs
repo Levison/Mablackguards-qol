@@ -7,13 +7,13 @@ using UnityEngine;
 
 namespace Mablackguards.SkipFrozenTurns
 {
-    // Adds Options > Game > Offer to skip frozen turns by cloning a GameOptionsPanel spinner.
+    // Adds Options > Game > Offer to skip frozen turns by cloning a Game Options label row.
     internal sealed class SkipFrozenTurnsOptionsMenu
     {
         private const BindingFlags InstanceFlags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
         private const BindingFlags StaticFlags = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
-        private const string SpinnerName = "SkipFrozenTurnsSpinner";
         private const string LabelName = "SkipFrozenTurnsLabel";
+        private const string ValueName = "SkipFrozenTurnsValue";
 
         private static SkipFrozenTurnsOptionsMenu current;
 
@@ -22,6 +22,8 @@ namespace Mablackguards.SkipFrozenTurns
         private Type panelType;
         private Type spinnerType;
         private Type locLabelType;
+        private Type uiLabelType;
+        private Type uiButtonType;
         private Type uiWidgetType;
         private Type colliderType;
         private Type mainMenuType;
@@ -30,6 +32,7 @@ namespace Mablackguards.SkipFrozenTurns
         private bool typesResolved;
         private bool harmonyPatched;
         private bool loggedMissingRow;
+        private bool loggedClickBox;
         private int lastMainPanelId;
         private int lastIngamePanelId;
         private bool lastMainActive;
@@ -95,16 +98,10 @@ namespace Mablackguards.SkipFrozenTurns
             current.SyncPanel(__instance, true);
         }
 
-        public void OnInjectedSpinnerChanged(int stateIndex)
-        {
-            NotifyPanelChanged(GetManagerPanel(mainMenuType));
-            NotifyPanelChanged(GetManagerPanel(ingameMenuType));
-        }
-
         private void NotifyPanelChanged(object panel)
         {
             Component component = panel as Component;
-            if (component == null || panelType == null || FindInjectedSpinner(component) == null)
+            if (component == null || panelType == null || FindInjectedValue(component) == null)
                 return;
 
             FieldInfo changeField = panelType.GetField("onValueChange", InstanceFlags);
@@ -149,15 +146,12 @@ namespace Mablackguards.SkipFrozenTurns
 
             try
             {
-                Component spinner = EnsureRow(component);
-                if (spinner == null)
+                Component value = EnsureRow(component);
+                if (value == null)
                     return;
-                HookSpinnerChange(spinner);
+                PrepareClickTarget(component, value);
                 if (applySavedValue)
-                {
-                    IncludeSpinnerColliders(component, spinner);
-                    SetSpinnerOn(spinner, offerSkip.Value);
-                }
+                    SetValueOn(value, offerSkip.Value);
             }
             catch (Exception ex)
             {
@@ -168,11 +162,11 @@ namespace Mablackguards.SkipFrozenTurns
         private void SavePanel(object panel)
         {
             Component component = panel as Component;
-            Component spinner = FindInjectedSpinner(component);
-            if (spinner == null)
+            Component value = FindInjectedValue(component);
+            if (value == null)
                 return;
 
-            bool enabled = ReadSpinnerOn(spinner);
+            bool enabled = ReadValueOn(value);
             if (offerSkip.Value == enabled)
                 return;
 
@@ -182,7 +176,7 @@ namespace Mablackguards.SkipFrozenTurns
 
         private Component EnsureRow(Component panel)
         {
-            Component existing = FindInjectedSpinner(panel);
+            Component existing = FindInjectedValue(panel);
             if (existing != null)
                 return existing;
 
@@ -201,55 +195,61 @@ namespace Mablackguards.SkipFrozenTurns
 
             Transform walkSlider = FindNamedTransform(panel, "CombatWalkSpeedSlider");
             Vector3 offset = RowOffset(sourceSpinner.transform, previousSpinner != null ? previousSpinner.transform : null);
+            FieldInfo stateLabelField = spinnerType.GetField("stateLabel", InstanceFlags);
+            Component sourceValue = stateLabelField != null ? stateLabelField.GetValue(sourceSpinner) as Component : null;
+            if (sourceValue == null)
+            {
+                logger.LogWarning("Hexfield spinner is missing a state label to clone.");
+                return null;
+            }
+
             GameObject clonedLabelObject = UnityEngine.Object.Instantiate(sourceLabel.gameObject) as GameObject;
-            GameObject clonedSpinnerObject = UnityEngine.Object.Instantiate(sourceSpinner.gameObject) as GameObject;
-            if (clonedLabelObject == null || clonedSpinnerObject == null)
+            GameObject clonedValueObject = UnityEngine.Object.Instantiate(sourceValue.gameObject) as GameObject;
+            if (clonedLabelObject == null || clonedValueObject == null)
                 return null;
 
             Vector3 labelLocal = sourceLabel.transform.localPosition + offset;
-            Vector3 spinnerLocal = sourceSpinner.transform.localPosition + offset;
+            Vector3 valueLocal = sourceValue.transform.localPosition + offset;
             if (walkSlider != null)
             {
-                float extra = offset.y;
-                if (Math.Abs(extra) < 1f)
-                    extra = -40f;
-                labelLocal.y = walkSlider.localPosition.y + extra;
-                spinnerLocal.y = walkSlider.localPosition.y + extra;
+                labelLocal.y = walkSlider.localPosition.y - 28f;
+                valueLocal.y = walkSlider.localPosition.y - 28f;
             }
+            valueLocal.x = sourceValue.transform.localPosition.x;
 
             PlaceClone(clonedLabelObject, sourceLabel.transform, labelLocal);
-            PlaceClone(clonedSpinnerObject, sourceSpinner.transform, spinnerLocal);
+            PlaceClone(clonedValueObject, sourceValue.transform, valueLocal);
             RebindWidgets(clonedLabelObject);
-            RebindWidgets(clonedSpinnerObject);
+            RebindWidgets(clonedValueObject);
 
-            Component clonedSpinner = clonedSpinnerObject.GetComponent(spinnerType) as Component;
-            if (clonedSpinner == null)
-                clonedSpinner = clonedSpinnerObject.GetComponentInChildren(spinnerType) as Component;
             Component clonedLabel = clonedLabelObject.GetComponent(locLabelType) as Component;
             if (clonedLabel == null)
                 clonedLabel = clonedLabelObject.GetComponentInChildren(locLabelType) as Component;
-            if (clonedSpinner == null || clonedLabel == null)
+            Component clonedValue = clonedValueObject.GetComponent(uiLabelType) as Component;
+            if (clonedValue == null)
+                clonedValue = clonedValueObject.GetComponentInChildren(uiLabelType) as Component;
+            if (clonedLabel == null || clonedValue == null)
             {
-                logger.LogWarning("Cloned skip frozen turns row is missing UISpinner or label.");
+                logger.LogWarning("Cloned skip frozen turns row is missing a label.");
                 return null;
             }
 
-            clonedSpinner.gameObject.name = SpinnerName;
             clonedLabel.gameObject.name = LabelName;
-            PrepareSpinner(clonedSpinner);
-            HookSpinnerChange(clonedSpinner);
-            IncludeSpinnerColliders(panel, clonedSpinner);
+            clonedValue.gameObject.name = ValueName;
             SetLabelText(clonedLabel, "Offer to skip frozen turns");
-            RefreshPanelWidgets(panel);
-            RepairHiddenWidgetAlphas(panel);
+            CopyLabelColor(sourceValue, clonedValue);
+            SetValueOn(clonedValue, offerSkip.Value);
+            HookValueClick(clonedValue);
+            IncludeCloneWidgets(panel, clonedLabelObject);
+            IncludeCloneWidgets(panel, clonedValueObject);
+            PrepareClickTarget(panel, clonedValue);
             ExpandPanelIfNeeded(panel, clonedLabel.transform);
-            SetSpinnerOn(clonedSpinner, offerSkip.Value);
 
             logger.LogInfo("Added Offer to skip frozen turns Options row on " + panel.gameObject.name
                 + " enabled=" + offerSkip.Value
                 + " labelLocal=" + clonedLabelObject.transform.localPosition
-                + " spinnerLocal=" + clonedSpinnerObject.transform.localPosition);
-            return clonedSpinner;
+                + " valueLocal=" + clonedValueObject.transform.localPosition);
+            return clonedValue;
         }
 
         private static void PlaceClone(GameObject clone, Transform source, Vector3 localPosition)
@@ -269,98 +269,6 @@ namespace Mablackguards.SkipFrozenTurns
                     return new Vector3(0f, localDelta.y, 0f);
             }
             return new Vector3(0f, -40f, 0f);
-        }
-
-        private void PrepareSpinner(Component spinner)
-        {
-            FieldInfo eventReceiver = spinnerType.GetField("eventReceiver", InstanceFlags);
-            FieldInfo functionName = spinnerType.GetField("functionName", InstanceFlags);
-            if (eventReceiver != null)
-                eventReceiver.SetValue(spinner, null);
-            if (functionName != null)
-                functionName.SetValue(spinner, "");
-
-            MethodInfo setStates = spinnerType.GetMethod("SetStates", InstanceFlags, null, new Type[] { typeof(string[]) }, null);
-            if (setStates != null)
-                setStates.Invoke(spinner, new object[] { new string[] { "Off", "On" } });
-        }
-
-        private void HookSpinnerChange(Component spinner)
-        {
-            if (spinner == null || spinnerType == null)
-                return;
-
-            FieldInfo changeField = spinnerType.GetField("onStateChange", InstanceFlags);
-            MethodInfo changeMethod = typeof(SkipFrozenTurnsOptionsMenu).GetMethod("OnInjectedSpinnerChanged", InstanceFlags);
-            if (changeField == null || changeMethod == null)
-                return;
-
-            Delegate added = Delegate.CreateDelegate(changeField.FieldType, this, changeMethod);
-            Delegate existing = changeField.GetValue(spinner) as Delegate;
-            if (existing != null)
-            {
-                Delegate[] list = existing.GetInvocationList();
-                for (int i = 0; i < list.Length; i++)
-                {
-                    if (object.ReferenceEquals(list[i].Target, this) && list[i].Method.Name == "OnInjectedSpinnerChanged")
-                        return;
-                }
-            }
-            changeField.SetValue(spinner, Delegate.Combine(existing, added));
-        }
-
-        private void SetSpinnerOn(Component spinner, bool enabled)
-        {
-            PropertyInfo valueIndex = spinnerType.GetProperty("ValueIndex", InstanceFlags);
-            if (valueIndex != null && valueIndex.CanWrite)
-                valueIndex.SetValue(spinner, enabled ? 1 : 0, null);
-
-            MethodInfo set = spinnerType.GetMethod("Set", InstanceFlags, null, new Type[] { typeof(int) }, null);
-            if (set != null)
-                set.Invoke(spinner, new object[] { enabled ? 1 : 0 });
-        }
-
-        private bool ReadSpinnerOn(Component spinner)
-        {
-            PropertyInfo valueIndex = spinnerType.GetProperty("ValueIndex", InstanceFlags);
-            if (valueIndex != null && valueIndex.CanRead)
-            {
-                object value = valueIndex.GetValue(spinner, null);
-                if (value is int)
-                    return ((int)value) != 0;
-            }
-            return offerSkip.Value;
-        }
-
-        private void IncludeSpinnerColliders(Component panel, Component spinner)
-        {
-            if (panel == null || spinner == null)
-                return;
-            if (IsPanelActive(panel))
-            {
-                RefreshPanelWidgets(panel);
-                RepairHiddenWidgetAlphas(panel);
-            }
-            if (colliderType == null || fadePanelType == null)
-                return;
-
-            MethodInfo include = fadePanelType.GetMethod("IncludeCollider", InstanceFlags);
-            PropertyInfo enabled = colliderType.GetProperty("enabled", InstanceFlags);
-            Component[] colliders = spinner.GetComponentsInChildren(colliderType, true) as Component[];
-            if (colliders == null)
-                return;
-
-            bool active = IsPanelActive(panel);
-            for (int i = 0; i < colliders.Length; i++)
-            {
-                Component collider = colliders[i];
-                if (collider == null)
-                    continue;
-                if (include != null)
-                    include.Invoke(panel, new object[] { collider });
-                if (enabled != null && enabled.CanWrite)
-                    enabled.SetValue(collider, active, null);
-            }
         }
 
         private void RebindWidgets(GameObject root)
@@ -412,72 +320,351 @@ namespace Mablackguards.SkipFrozenTurns
                 textProperty.SetValue(label, text, null);
         }
 
-        private void RefreshPanelWidgets(Component panel)
+        private void IncludeCloneWidgets(Component panel, GameObject root)
         {
-            MethodInfo refresh = panel.GetType().GetMethod("RefreshWidgets", InstanceFlags);
-            if (refresh == null && fadePanelType != null)
-                refresh = fadePanelType.GetMethod("RefreshWidgets", InstanceFlags);
-            if (refresh != null)
-                refresh.Invoke(panel, null);
-        }
-
-        private void RepairHiddenWidgetAlphas(Component panel)
-        {
-            if (fadePanelType == null || panel == null)
+            if (panel == null || root == null || uiWidgetType == null)
                 return;
 
-            FieldInfo widgetsField = fadePanelType.GetField("_childWidgets", InstanceFlags);
-            if (widgetsField == null)
+            MethodInfo include = FindMethod(panel.GetType(), "IncludeWidget");
+            if (include == null)
                 return;
 
-            IDictionary widgets = widgetsField.GetValue(panel) as IDictionary;
-            if (widgets == null || widgets.Count == 0)
+            Component[] widgets = root.GetComponentsInChildren(uiWidgetType, true) as Component[];
+            if (widgets == null)
                 return;
-
-            ArrayList keys = new ArrayList(widgets.Keys);
-            int repaired = 0;
-            for (int i = 0; i < keys.Count; i++)
+            for (int i = 0; i < widgets.Length; i++)
             {
-                object key = keys[i];
-                object value = widgets[key];
-                if (value is float && ((float)value) <= 0.01f)
-                {
-                    widgets[key] = 1f;
-                    repaired++;
-                }
+                if (widgets[i] != null)
+                    include.Invoke(panel, new object[] { widgets[i] });
             }
-
-            if (repaired > 0 && IsPanelActive(panel))
-                logger.LogInfo("Restored " + repaired + " hidden Options widget alphas on " + panel.gameObject.name);
         }
 
         private void ExpandPanelIfNeeded(Component panel, Transform clonedLabel)
         {
-            FieldInfo backgroundField = panel.GetType().GetField("panelBackground", InstanceFlags);
+            FieldInfo backgroundField = FindField(panel.GetType(), "panelBackground");
             if (backgroundField == null)
                 return;
             Transform background = backgroundField.GetValue(panel) as Transform;
             if (background == null)
                 return;
 
-            MethodInfo resize = panel.GetType().GetMethod("ResizePanel", InstanceFlags);
-            PropertyInfo panelSize = panel.GetType().GetProperty("PanelSize", InstanceFlags);
-            if (resize == null || panelSize == null)
-                return;
-
-            object sizeValue = panelSize.GetValue(panel, null);
-            if (!(sizeValue is Vector3))
-                return;
-
-            Vector3 size = (Vector3)sizeValue;
+            Vector3 scale = background.localScale;
             float overflow = background.position.y - clonedLabel.position.y;
-            if (overflow < 24f)
-                resize.Invoke(panel, new object[] { size.x, size.y + 80f });
+            if (overflow >= 36f)
+                return;
+
+            // MenuPanel.ResizePanel writes width and height into localScale.
+            // Keep the current width and only grow the background downward.
+            scale.y += 56f - overflow;
+            background.localScale = scale;
+            logger.LogInfo("Grew Game Options background for skip frozen turns row scaleY="
+                + scale.y.ToString("0.0") + " overflow=" + overflow.ToString("0.0"));
         }
 
-        private Component FindInjectedSpinner(Component panel)
+        private static FieldInfo FindField(Type type, string name)
         {
-            return FindNamedChild(panel, SpinnerName, spinnerType);
+            while (type != null)
+            {
+                FieldInfo field = type.GetField(name, InstanceFlags);
+                if (field != null)
+                    return field;
+                type = type.BaseType;
+            }
+            return null;
+        }
+
+        private static PropertyInfo FindProperty(Type type, string name)
+        {
+            while (type != null)
+            {
+                PropertyInfo property = type.GetProperty(name, InstanceFlags);
+                if (property != null)
+                    return property;
+                type = type.BaseType;
+            }
+            return null;
+        }
+
+        private static MethodInfo FindMethod(Type type, string name)
+        {
+            while (type != null)
+            {
+                MethodInfo method = type.GetMethod(name, InstanceFlags);
+                if (method != null)
+                    return method;
+                type = type.BaseType;
+            }
+            return null;
+        }
+
+        private Component FindInjectedValue(Component panel)
+        {
+            return FindNamedChild(panel, ValueName, uiLabelType);
+        }
+
+        public void OnInjectedValueClick(GameObject button)
+        {
+            if (!IsPanelActive(GetManagerPanel(mainMenuType)) && !IsPanelActive(GetManagerPanel(ingameMenuType)))
+                return;
+
+            bool enabled = !offerSkip.Value;
+            offerSkip.Value = enabled;
+            SetValueOn(FindInjectedValue(GetManagerPanel(mainMenuType) as Component), enabled);
+            SetValueOn(FindInjectedValue(GetManagerPanel(ingameMenuType) as Component), enabled);
+            NotifyPanelChanged(GetManagerPanel(mainMenuType));
+            NotifyPanelChanged(GetManagerPanel(ingameMenuType));
+            logger.LogInfo("Offer to skip frozen turns set to " + (enabled ? "On" : "Off") + " from Options");
+        }
+
+        private void HookValueClick(Component valueLabel)
+        {
+            if (valueLabel == null)
+                return;
+
+            EnsureClickCollider(valueLabel);
+
+            Type listenerType = FindType("UIEventListener");
+            if (listenerType == null)
+                return;
+            MethodInfo get = listenerType.GetMethod("Get", StaticFlags, null, new Type[] { typeof(GameObject) }, null);
+            if (get == null)
+                return;
+            object listener = get.Invoke(null, new object[] { valueLabel.gameObject });
+            if (listener == null)
+                return;
+
+            FieldInfo clickField = listenerType.GetField("onClick", InstanceFlags);
+            MethodInfo clickMethod = typeof(SkipFrozenTurnsOptionsMenu).GetMethod("OnInjectedValueClick", InstanceFlags);
+            if (clickField == null || clickMethod == null)
+                return;
+            Delegate added = Delegate.CreateDelegate(clickField.FieldType, this, clickMethod);
+            Delegate existing = clickField.GetValue(listener) as Delegate;
+            if (existing != null)
+            {
+                Delegate[] list = existing.GetInvocationList();
+                for (int i = 0; i < list.Length; i++)
+                {
+                    if (object.ReferenceEquals(list[i].Target, this) && list[i].Method.Name == "OnInjectedValueClick")
+                        return;
+                }
+            }
+            clickField.SetValue(listener, Delegate.Combine(existing, added));
+            logger.LogInfo("Hooked click on " + valueLabel.gameObject.name
+                + " collider=" + (valueLabel.collider != null ? "yes" : "no"));
+        }
+
+        private void PrepareClickTarget(Component panel, Component target)
+        {
+            if (target == null)
+                return;
+
+            EnsureClickCollider(target);
+            HookValueClick(target);
+            IncludeClickCollider(panel, target);
+        }
+
+        private void EnsureClickCollider(Component target)
+        {
+            if (target == null)
+                return;
+
+            if (target.collider == null)
+            {
+                MethodInfo add = target.gameObject.GetType().GetMethod("AddComponent", new Type[] { typeof(Type) });
+                Type box = FindType("BoxCollider");
+                if (add != null && box != null)
+                    add.Invoke(target.gameObject, new object[] { box });
+            }
+
+            Collider collider = target.collider;
+            if (collider == null)
+                return;
+
+            Vector3 labelSize = ReadLabelSize(target);
+            float width = labelSize.x;
+            float height = labelSize.y;
+            if (width < 0.4f)
+                width = 2.4f;
+            if (height < 0.2f)
+                height = 0.9f;
+            width += 0.3f;
+            height += 0.15f;
+
+            Vector3 center = ClickBoxCenter(target, width, height);
+
+            PropertyInfo sizeProperty = collider.GetType().GetProperty("size", InstanceFlags);
+            PropertyInfo centerProperty = collider.GetType().GetProperty("center", InstanceFlags);
+            PropertyInfo triggerProperty = collider.GetType().GetProperty("isTrigger", InstanceFlags);
+            if (sizeProperty != null && sizeProperty.CanWrite)
+                sizeProperty.SetValue(collider, new Vector3(width, height, 1f), null);
+            if (centerProperty != null && centerProperty.CanWrite)
+                centerProperty.SetValue(collider, center, null);
+            if (triggerProperty != null && triggerProperty.CanWrite)
+                triggerProperty.SetValue(collider, false, null);
+            collider.enabled = true;
+            if (!loggedClickBox && IsFiniteBounds(collider))
+            {
+                loggedClickBox = true;
+                object boxSize = sizeProperty != null ? sizeProperty.GetValue(collider, null) : null;
+                logger.LogInfo("Skip frozen turns click box size=" + width.ToString("0.00") + "x" + height.ToString("0.00")
+                    + " enabled=" + collider.enabled
+                    + " layer=" + ReadLayer(target.gameObject)
+                    + " localScale=" + target.transform.localScale
+                    + " lossyScale=" + target.transform.lossyScale
+                    + " labelSize=" + labelSize
+                    + " colliderSize=" + boxSize
+                    + " bounds=" + collider.bounds.min + ".." + collider.bounds.max
+                    + " screen=" + ScreenBounds(collider));
+            }
+        }
+
+        private Vector3 ReadLabelSize(Component target)
+        {
+            if (target == null)
+                return new Vector3(2.4f, 0.9f, 0f);
+
+            FieldInfo sizeField = target.GetType().GetField("mSize", InstanceFlags);
+            if (sizeField != null)
+            {
+                object value = sizeField.GetValue(target);
+                if (value is Vector3)
+                {
+                    Vector3 size = (Vector3)value;
+                    if (size.x < 0f) size.x = -size.x;
+                    if (size.y < 0f) size.y = -size.y;
+                    if (size.x >= 0.2f && size.y >= 0.1f)
+                        return size;
+                }
+            }
+
+            if (uiWidgetType != null)
+            {
+                PropertyInfo relative = uiWidgetType.GetProperty("relativeSize", InstanceFlags);
+                if (relative != null && relative.CanRead)
+                {
+                    object value = relative.GetValue(target, null);
+                    if (value is Vector2)
+                    {
+                        Vector2 relativeSize = (Vector2)value;
+                        Vector3 scale = target.transform.localScale;
+                        float width = relativeSize.x * (scale.x < 0f ? -scale.x : scale.x);
+                        float height = relativeSize.y * (scale.y < 0f ? -scale.y : scale.y);
+                        if (width >= 0.2f && height >= 0.1f)
+                            return new Vector3(width, height, 0f);
+                    }
+                }
+            }
+
+            return new Vector3(2.4f, 0.9f, 0f);
+        }
+
+        private Vector3 ClickBoxCenter(Component target, float width, float height)
+        {
+            float x = width * 0.5f;
+            float y = 0f;
+            if (uiWidgetType == null || target == null)
+                return new Vector3(x, y, 0f);
+
+            PropertyInfo pivotProperty = uiWidgetType.GetProperty("pivot", InstanceFlags);
+            if (pivotProperty == null || !pivotProperty.CanRead)
+                return new Vector3(x, y, 0f);
+
+            object pivot = pivotProperty.GetValue(target, null);
+            string name = pivot != null ? pivot.ToString() : "";
+            if (name.IndexOf("Right") >= 0)
+                x = -width * 0.5f;
+            else if (name.IndexOf("Left") < 0)
+                x = 0f;
+            if (name.IndexOf("Top") >= 0)
+                y = -height * 0.5f;
+            else if (name.IndexOf("Bottom") >= 0)
+                y = height * 0.5f;
+            return new Vector3(x, y, 0f);
+        }
+
+        private static string ScreenBounds(Collider collider)
+        {
+            Camera camera = Camera.main;
+            if (camera == null)
+            {
+                UnityEngine.Object[] cameras = UnityEngine.Object.FindObjectsOfType(typeof(Camera));
+                if (cameras != null && cameras.Length > 0)
+                    camera = cameras[0] as Camera;
+            }
+            if (camera == null || collider == null)
+                return "none";
+
+            Vector3 min = camera.WorldToScreenPoint(collider.bounds.min);
+            Vector3 max = camera.WorldToScreenPoint(collider.bounds.max);
+            return min.x.ToString("0") + "," + min.y.ToString("0") + ".." + max.x.ToString("0") + "," + max.y.ToString("0");
+        }
+
+        private static bool IsFiniteBounds(Collider collider)
+        {
+            Vector3 min = collider.bounds.min;
+            Vector3 max = collider.bounds.max;
+            float dx = max.x - min.x;
+            float dy = max.y - min.y;
+            if (dx < 0f) dx = -dx;
+            if (dy < 0f) dy = -dy;
+            return dx > 0.01f && dy > 0.01f;
+        }
+
+        private static int ReadLayer(GameObject go)
+        {
+            if (go == null)
+                return -1;
+            PropertyInfo layer = go.GetType().GetProperty("layer", InstanceFlags);
+            if (layer == null || !layer.CanRead)
+                return -1;
+            object value = layer.GetValue(go, null);
+            return value is int ? (int)value : -1;
+        }
+
+        private void IncludeClickCollider(Component panel, Component target)
+        {
+            if (panel == null || target == null || fadePanelType == null)
+                return;
+
+            Collider collider = target.collider;
+            if (collider == null)
+                return;
+
+            MethodInfo include = fadePanelType.GetMethod("IncludeCollider", InstanceFlags);
+            if (include != null)
+                include.Invoke(panel, new object[] { collider });
+            collider.enabled = IsPanelActive(panel);
+        }
+
+        private void CopyLabelColor(Component source, Component dest)
+        {
+            if (source == null || dest == null)
+                return;
+            PropertyInfo color = FindProperty(source.GetType(), "color");
+            if (color == null || !color.CanRead || !color.CanWrite)
+                return;
+            color.SetValue(dest, color.GetValue(source, null), null);
+        }
+
+        private void SetValueOn(Component valueLabel, bool enabled)
+        {
+            if (valueLabel == null)
+                return;
+            PropertyInfo text = uiLabelType.GetProperty("text", InstanceFlags);
+            if (text != null && text.CanWrite)
+                text.SetValue(valueLabel, enabled ? "On" : "Off", null);
+        }
+
+        private bool ReadValueOn(Component valueLabel)
+        {
+            PropertyInfo text = uiLabelType.GetProperty("text", InstanceFlags);
+            if (text == null || !text.CanRead)
+                return offerSkip.Value;
+            object value = text.GetValue(valueLabel, null);
+            if (!(value is string))
+                return offerSkip.Value;
+            string current = ((string)value).ToLowerInvariant();
+            return current == "on";
         }
 
         private Transform FindNamedTransform(Component panel, string objectName)
@@ -629,6 +816,8 @@ namespace Mablackguards.SkipFrozenTurns
             panelType = FindType("GameOptionsPanel");
             spinnerType = FindType("UISpinner");
             locLabelType = FindType("UILocalicedLabel");
+            uiLabelType = FindType("UILabel");
+            uiButtonType = FindType("UIButton");
             uiWidgetType = FindType("UIWidget");
             colliderType = FindType("Collider");
             if (colliderType == null)
@@ -637,6 +826,7 @@ namespace Mablackguards.SkipFrozenTurns
             ingameMenuType = FindType("IngameMenuManager");
             fadePanelType = FindType("FadeMenuPanel");
             typesResolved = panelType != null && spinnerType != null && locLabelType != null
+                && uiLabelType != null && uiButtonType != null
                 && uiWidgetType != null && colliderType != null;
         }
 

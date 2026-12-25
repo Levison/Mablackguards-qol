@@ -141,6 +141,8 @@ namespace Mablackguards.SkipFrozenTurns
             int brokenWalks = BreakActiveWalks();
             string skipKind = "none";
 
+            // Player DoAction watches _endTurn. AI DoAction waits on busy/keepalive.
+            // Leave those coroutines running so DoTurn can finish and initiative can advance.
             if (controller != null && battlePlayerControllerType != null
                 && battlePlayerControllerType.IsAssignableFrom(controller.GetType()))
             {
@@ -157,28 +159,6 @@ namespace Mablackguards.SkipFrozenTurns
             else if (controller != null)
             {
                 skipKind = "controller-" + controller.GetType().Name;
-            }
-
-            MonoBehaviour controllerBehaviour = controller as MonoBehaviour;
-            if (controllerBehaviour != null)
-            {
-                try
-                {
-                    controllerBehaviour.StopAllCoroutines();
-                    skipKind += "+stop-coroutines";
-                }
-                catch (Exception ex)
-                {
-                    Logger.LogWarning("Could not stop controller coroutines: " + ex.Message);
-                }
-            }
-
-            object manager = FirstLive(battleManagerType);
-            int activeCount = ReadActiveObjectCount(manager);
-            if (activeCount > 0 && !AnyWalking())
-            {
-                WriteActiveObjectCount(manager, 0);
-                skipKind += "+clear-active-count";
             }
 
             Logger.LogInfo("Skip frozen turn actor=" + actorName
@@ -343,15 +323,6 @@ namespace Mablackguards.SkipFrozenTurns
                 return 0;
             object value = property.GetValue(manager, null);
             return value is int ? (int)value : 0;
-        }
-
-        private void WriteActiveObjectCount(object manager, int value)
-        {
-            if (manager == null)
-                return;
-            PropertyInfo property = manager.GetType().GetProperty("activeObjectCount", InstanceFlags);
-            if (property != null && property.CanWrite)
-                property.SetValue(manager, value, null);
         }
 
         private string ReadActorName(Component actor)
