@@ -33,7 +33,7 @@ If a runtime is missing, run the CMD as administrator.
 
 Launch the game through Steam. Press **F8** to cycle time scale through 1x, 2x, and 3x. Speeds above 1x show a small `Speed 2x` or `Speed 3x` label in the top-left of the player window. The game window must be focused. Steam's Friends List can steal that focus on the cloud desktop.
 
-The installer also copies `Mablackguards.CombatWalkSpeed`. While a unit is walking in combat, that plugin multiplies walk speed, turn speed, and the walk animation. Options > Game has a **Combat walk speed** On/Off row. Default multiplier is 2x. It does not change `Time.timeScale` or music pitch.
+The installer also copies `Mablackguards.CombatWalkSpeed`. While a unit is walking in combat, that plugin multiplies walk speed, turn speed, and the walk animation. Options > Game has a **Combat walk speed** slider. The slider is logarithmic: normal 1x sits at about 25% of the track, and the right end is 15x. Default multiplier is 2x. It does not change `Time.timeScale` or music pitch.
 
 ## Build a release package
 
@@ -58,7 +58,7 @@ tools\build-plugin.bat "C:\Program Files (x86)\Steam\steamapps\common\Blackguard
 
 [DESIGN.md](DESIGN.md) describes the shared walk-window gate. `Mablackguards.CombatWalkDebug` logs battle enter/exit, walk-window open/close, and a music snapshot. It does not change speed or audio.
 
-`Mablackguards.CombatWalkSpeed` uses the same gate. While a unit is walking in combat it multiplies `MobileObject` walk speed, turn speed, and the unit animator speed. It restores those values when the walk ends. It does not change `Time.timeScale` or music pitch. Options > Game has a **Combat walk speed** On/Off row. Default multiplier is 2x.
+`Mablackguards.CombatWalkSpeed` uses the same gate. While a unit is walking in combat it multiplies `MobileObject` walk speed, turn speed, and the unit animator speed. It restores those values when the walk ends. It does not change `Time.timeScale` or music pitch. Options > Game has a **Combat walk speed** slider. The slider is logarithmic, with 1x at about 25% and 15x at the right end. Default multiplier is 2x.
 
 ```bat
 tools\build-combat-walk-debug.bat "C:\Program Files (x86)\Steam\steamapps\common\Blackguards 2"
