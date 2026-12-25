@@ -22,7 +22,10 @@ namespace UnityEngine
     }
 
     public class Behaviour : Component {}
-    public class MonoBehaviour : Behaviour {}
+    public class MonoBehaviour : Behaviour
+    {
+        public void StopAllCoroutines() {}
+    }
 
     public class GameObject : Object
     {
@@ -90,6 +93,13 @@ namespace UnityEngine
     public class GUI
     {
         public static void Label(Rect position, string text) {}
+        public static bool Button(Rect position, string text) { return false; }
+    }
+
+    public class Screen
+    {
+        public static int width { get { return 0; } }
+        public static int height { get { return 0; } }
     }
 
     public class Time

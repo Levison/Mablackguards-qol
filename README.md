@@ -35,6 +35,8 @@ Launch the game through Steam. Press **F8** to cycle time scale through 1x, 2x, 
 
 The installer also copies `Mablackguards.CombatWalkSpeed`. While a unit is walking in combat, that plugin multiplies walk speed, turn speed, and the walk animation. Options > Game has a **Combat walk speed** slider. The slider is logarithmic: normal 1x sits at about 25% of the track, and the right end is 15x. Default multiplier is 2x. It does not change `Time.timeScale` or music pitch.
 
+The installer also copies `Mablackguards.SkipFrozenTurns`. If a combat turn makes no progress for 45 seconds, a **Skip frozen turn** button appears. Options > Game has **Offer to skip frozen turns**.
+
 ## Build a release package
 
 ```bat
@@ -60,11 +62,15 @@ tools\build-plugin.bat "C:\Program Files (x86)\Steam\steamapps\common\Blackguard
 
 `Mablackguards.CombatWalkSpeed` uses the same gate. While a unit is walking in combat it multiplies `MobileObject` walk speed, turn speed, and the unit animator speed. It restores those values when the walk ends. It does not change `Time.timeScale` or music pitch. Options > Game has a **Combat walk speed** slider. The slider is logarithmic, with 1x at about 25% and 15x at the right end. Default multiplier is 2x.
 
+`Mablackguards.SkipFrozenTurns` watches the active combat actor. After 45 seconds with no movement or turn change, it shows a **Skip frozen turn** button. Clicking it ends that turn. Options > Game has **Offer to skip frozen turns**.
+
 ```bat
 tools\build-combat-walk-debug.bat "C:\Program Files (x86)\Steam\steamapps\common\Blackguards 2"
 tools\build-combat-walk-speed.bat "C:\Program Files (x86)\Steam\steamapps\common\Blackguards 2"
+tools\build-skip-frozen-turns.bat "C:\Program Files (x86)\Steam\steamapps\common\Blackguards 2"
 copy bin\Mablackguards.CombatWalkDebug.dll "C:\Program Files (x86)\Steam\steamapps\common\Blackguards 2\BepInEx\plugins\"
 copy bin\Mablackguards.CombatWalkSpeed.dll "C:\Program Files (x86)\Steam\steamapps\common\Blackguards 2\BepInEx\plugins\"
+copy bin\Mablackguards.SkipFrozenTurns.dll "C:\Program Files (x86)\Steam\steamapps\common\Blackguards 2\BepInEx\plugins\"
 ```
 
 In a battle, `BepInEx\LogOutput.log` should show `Walk window open` and `Walk speed applied` while a unit is moving. **F9** toggles the overlays.
