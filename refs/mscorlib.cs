@@ -61,6 +61,7 @@ namespace System
         public static bool operator ==(string a, string b) { return false; }
         public static bool operator !=(string a, string b) { return false; }
         public int IndexOf(char value) { return 0; }
+        public int IndexOf(string value) { return 0; }
         public string[] Split(char[] separator) { return null; }
         public bool Contains(string value) { return false; }
         public string ToLowerInvariant() { return null; }
@@ -75,7 +76,9 @@ namespace System
     {
         public string Name { get { return null; } }
         public string FullName { get { return null; } }
+        public Type BaseType { get { return null; } }
         public bool IsAssignableFrom(Type c) { return false; }
+        public bool IsInstanceOfType(object o) { return false; }
         public System.Reflection.FieldInfo GetField(string name, System.Reflection.BindingFlags bindingAttr) { return null; }
         public System.Reflection.PropertyInfo GetProperty(string name, System.Reflection.BindingFlags bindingAttr) { return null; }
         public System.Reflection.MethodInfo GetMethod(string name, System.Reflection.BindingFlags bindingAttr) { return null; }
@@ -120,6 +123,7 @@ namespace System
         public System.Reflection.MethodInfo Method { get { return null; } }
         public static Delegate Combine(Delegate a, Delegate b) { return null; }
         public static Delegate CreateDelegate(Type type, object firstArgument, System.Reflection.MethodInfo method) { return null; }
+        public static Delegate CreateDelegate(Type type, System.Reflection.MethodInfo method) { return null; }
         public Delegate[] GetInvocationList() { return null; }
     }
     public abstract class MulticastDelegate : Delegate {}
@@ -130,6 +134,9 @@ namespace System
     {
         public static float Abs(float value) { return 0f; }
         public static int Abs(int value) { return 0; }
+        public static double Abs(double value) { return 0d; }
+        public static double Pow(double x, double y) { return 0d; }
+        public static double Log(double value) { return 0d; }
     }
     public static class Activator
     {
@@ -159,6 +166,23 @@ namespace System.Collections
         object Current { get; }
         bool MoveNext();
         void Reset();
+    }
+    public interface ICollection : IEnumerable
+    {
+        int Count { get; }
+    }
+    public interface IDictionary : ICollection
+    {
+        object this[object key] { get; set; }
+        ICollection Keys { get; }
+    }
+    public class ArrayList : ICollection
+    {
+        public ArrayList() {}
+        public ArrayList(ICollection c) {}
+        public int Count { get { return 0; } }
+        public object this[int index] { get { return null; } set {} }
+        public IEnumerator GetEnumerator() { return null; }
     }
 }
 

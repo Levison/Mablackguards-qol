@@ -8,7 +8,7 @@ using UnityEngine;
 
 namespace Mablackguards.CombatWalkSpeed
 {
-    [BepInPlugin("qol.mablackguards.combatwalkspeed", "Blackguards 2 Combat Walk Speed", "0.2.0")]
+    [BepInPlugin("qol.mablackguards.combatwalkspeed", "Blackguards 2 Combat Walk Speed", "0.3.0")]
     public class CombatWalkSpeedPlugin : BaseUnityPlugin
     {
         private const BindingFlags InstanceFlags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
@@ -32,14 +32,19 @@ namespace Mablackguards.CombatWalkSpeed
 
         private void Awake()
         {
-            speedEnabled = Config.Bind("General", "Enabled", true, "Speed up combat walks. Change this in Options > Game.");
-            walkSpeed = Config.Bind("General", "WalkSpeed", 2f, "Walk, turn, and walk-animation multiplier used only while a combat walk window is open.");
+            speedEnabled = Config.Bind("General", "Enabled", true, "Legacy On/Off flag. Off is migrated to WalkSpeed 1. Use Options > Game to change walk speed.");
+            walkSpeed = Config.Bind("General", "WalkSpeed", 2f, "Walk, turn, and walk-animation multiplier used only while a combat walk window is open. Options > Game sets this with a logarithmic slider: 1x at 25%, 15x at maximum.");
             moveEpsilon = Config.Bind("General", "MoveEpsilon", 0.01f, "Minimum per-frame movement that counts as a combat walk.");
             showOverlay = Config.Bind("General", "ShowOverlay", true, "Show the combat-walk speed overlay. F9 toggles it.");
+            if (!speedEnabled.Value)
+            {
+                walkSpeed.Value = 1f;
+                speedEnabled.Value = true;
+            }
             overlayVisible = showOverlay.Value;
             lastMusicSnapshot = "";
-            optionsMenu = new CombatWalkOptionsMenu(speedEnabled, Logger);
-            Logger.LogInfo("Combat walk speed plugin loaded. Options > Game toggles walk speed. Current multiplier: " + CurrentMultiplier().ToString("0.00"));
+            optionsMenu = new CombatWalkOptionsMenu(walkSpeed, Logger);
+            Logger.LogInfo("Combat walk speed plugin loaded. Options > Game sets walk speed. Current multiplier: " + CurrentMultiplier().ToString("0.00"));
         }
 
         private void Start()
@@ -70,7 +75,7 @@ namespace Mablackguards.CombatWalkSpeed
             if (state.IsOpen && !wasOpen)
                 windowOpenedAt = Time.realtimeSinceStartup;
 
-            if (speedEnabled.Value && state.IsOpen && multiplier != 1f)
+            if (state.IsOpen && Math.Abs(multiplier - 1f) > 0.001f)
                 ApplyToWalkers(multiplier);
             else
                 RestoreAll("window-closed");
@@ -81,7 +86,7 @@ namespace Mablackguards.CombatWalkSpeed
             {
                 Logger.LogInfo("Walk speed window open walker=" + state.WalkerName
                     + " movers=" + state.MovingUnitCount
-                    + " multiplier=" + (speedEnabled.Value ? multiplier.ToString("0.00") : "1.00")
+                    + " multiplier=" + multiplier.ToString("0.00")
                     + " applied=" + applied.Count
                     + " timeScale=" + Time.timeScale.ToString("0.00"));
                 LogMusicSnapshot("walk-open");
@@ -119,7 +124,7 @@ namespace Mablackguards.CombatWalkSpeed
                 return;
 
             CombatWalkSnapshot state = CombatWalkWindow.Current;
-            string line = "Walk speed " + (speedEnabled.Value ? CurrentMultiplier().ToString("0.00") + "x" : "off")
+            string line = "Walk speed " + CurrentMultiplier().ToString("0.00") + "x"
                 + " window=" + (state.IsOpen ? "OPEN" : "closed")
                 + " applied=" + applied.Count;
             GUI.Label(new Rect(12f, 12f, 520f, 24f), line);
@@ -359,12 +364,7 @@ namespace Mablackguards.CombatWalkSpeed
 
         private float CurrentMultiplier()
         {
-            float value = walkSpeed.Value;
-            if (value < 0.1f)
-                return 0.1f;
-            if (value > 5f)
-                return 5f;
-            return value;
+            return CombatWalkSpeedCurve.ClampSpeed(walkSpeed.Value);
         }
 
         private void LogMusicSnapshot(string reason)

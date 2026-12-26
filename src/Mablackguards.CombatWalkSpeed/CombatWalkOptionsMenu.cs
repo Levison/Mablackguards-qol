@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Reflection;
 using BepInEx.Configuration;
 using BepInEx.Logging;
@@ -6,38 +7,109 @@ using UnityEngine;
 
 namespace Mablackguards.CombatWalkSpeed
 {
-    // Adds a two-state Options row by cloning an existing GameOptionsPanel spinner.
+    // Logarithmic combat-walk multiplier. Slider 0..1, 1.0x at 25%, 15x at the right end.
+    internal static class CombatWalkSpeedCurve
+    {
+        public const float MaxSpeed = 15f;
+        public const float NormalSlider = 0.25f;
+        private const float NormalSnap = 0.012f;
+
+        public static float MinSpeed
+        {
+            get { return SliderToSpeedUnsnapped(0f); }
+        }
+
+        public static float SliderToSpeed(float slider)
+        {
+            slider = Clamp01(slider);
+            if (Math.Abs(slider - NormalSlider) <= NormalSnap)
+                return 1f;
+
+            float speed = SliderToSpeedUnsnapped(slider);
+            if (Math.Abs(speed - 1f) < 0.03f)
+                return 1f;
+            return speed;
+        }
+
+        public static float SpeedToSlider(float speed)
+        {
+            speed = ClampSpeed(speed);
+            if (Math.Abs(speed - 1f) < 0.001f)
+                return NormalSlider;
+
+            double t = NormalSlider + (1.0 - NormalSlider) * (Math.Log(speed) / Math.Log(MaxSpeed));
+            return Clamp01((float)t);
+        }
+
+        public static float ClampSpeed(float speed)
+        {
+            float min = MinSpeed;
+            if (speed < min)
+                return min;
+            if (speed > MaxSpeed)
+                return MaxSpeed;
+            return speed;
+        }
+
+        public static string Format(float speed)
+        {
+            return ClampSpeed(speed).ToString("0.00") + "x";
+        }
+
+        private static float SliderToSpeedUnsnapped(float slider)
+        {
+            double exponent = (slider - NormalSlider) / (1.0 - NormalSlider);
+            return (float)Math.Pow(MaxSpeed, exponent);
+        }
+
+        private static float Clamp01(float value)
+        {
+            if (value < 0f)
+                return 0f;
+            if (value > 1f)
+                return 1f;
+            return value;
+        }
+    }
+
+    // Adds a logarithmic Options slider by cloning a SoundOptionsPanel UISlider.
     internal sealed class CombatWalkOptionsMenu
     {
         private const BindingFlags InstanceFlags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
         private const BindingFlags StaticFlags = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
-        private const string SpinnerName = "CombatWalkSpeedSpinner";
+        private const string SliderName = "CombatWalkSpeedSlider";
         private const string LabelName = "CombatWalkSpeedLabel";
-        private const string RowName = "CombatWalkSpeedRow";
+        private const string ValueName = "CombatWalkSpeedValue";
 
         private static CombatWalkOptionsMenu current;
 
-        private readonly ConfigEntry<bool> speedEnabled;
+        private readonly ConfigEntry<float> walkSpeed;
         private readonly ManualLogSource logger;
         private Type panelType;
-        private Type spinnerType;
+        private Type soundPanelType;
+        private Type sliderType;
         private Type locLabelType;
+        private Type uiLabelType;
+        private Type uiWidgetType;
+        private Type colliderType;
         private Type mainMenuType;
         private Type ingameMenuType;
         private Type fadePanelType;
-        private Type localizationType;
         private bool typesResolved;
         private bool harmonyPatched;
         private bool loggedMissingTypes;
+        private bool loggedMissingSlider;
         private int lastMainPanelId;
         private int lastIngamePanelId;
         private bool lastMainActive;
         private bool lastIngameActive;
+        private float lastShownSpeed;
 
-        public CombatWalkOptionsMenu(ConfigEntry<bool> speedEnabled, ManualLogSource logger)
+        public CombatWalkOptionsMenu(ConfigEntry<float> walkSpeed, ManualLogSource logger)
         {
-            this.speedEnabled = speedEnabled;
+            this.walkSpeed = walkSpeed;
             this.logger = logger;
+            lastShownSpeed = -1f;
             current = this;
         }
 
@@ -47,7 +119,8 @@ namespace Mablackguards.CombatWalkSpeed
             TryPatchHarmony();
             EnsureAllPanels();
             logger.LogInfo("Combat walk speed options menu: GameOptionsPanel=" + Found(panelType)
-                + " UISpinner=" + Found(spinnerType)
+                + " SoundOptionsPanel=" + Found(soundPanelType)
+                + " UISlider=" + Found(sliderType)
                 + " harmony=" + (harmonyPatched ? "yes" : "no"));
         }
 
@@ -62,6 +135,9 @@ namespace Mablackguards.CombatWalkSpeed
                 PollPanel(GetManagerPanel(mainMenuType), ref lastMainPanelId, ref lastMainActive);
             if (!harmonyPatched)
                 PollPanel(GetManagerPanel(ingameMenuType), ref lastIngamePanelId, ref lastIngameActive);
+
+            RefreshLiveLabels(GetManagerPanel(mainMenuType));
+            RefreshLiveLabels(GetManagerPanel(ingameMenuType));
         }
 
         public static void AfterRefreshValues(object __instance)
@@ -76,10 +152,9 @@ namespace Mablackguards.CombatWalkSpeed
             if (current == null || __instance == null)
                 return;
             current.SyncPanel(__instance, true);
-            current.HookSpinnerChange(__instance as Component);
         }
 
-        public static void AfterConfirmSave(object __instance)
+        public static void BeforeConfirmSave(object __instance)
         {
             if (current == null || __instance == null)
                 return;
@@ -90,8 +165,36 @@ namespace Mablackguards.CombatWalkSpeed
         {
             if (current == null)
                 return;
-            current.speedEnabled.Value = true;
-            current.logger.LogInfo("Combat walk speed restored to default On");
+            current.walkSpeed.Value = 2f;
+            current.logger.LogInfo("Combat walk speed restored to default 2.00x");
+            current.SyncPanel(__instance, true);
+        }
+
+        public void OnInjectedSliderChanged(float value)
+        {
+            RefreshLiveLabels(GetManagerPanel(mainMenuType));
+            RefreshLiveLabels(GetManagerPanel(ingameMenuType));
+            NotifyPanelChanged(GetManagerPanel(mainMenuType));
+            NotifyPanelChanged(GetManagerPanel(ingameMenuType));
+        }
+
+        private void NotifyPanelChanged(object panel)
+        {
+            Component component = panel as Component;
+            if (component == null || panelType == null || FindInjectedSlider(component) == null)
+                return;
+
+            FieldInfo changeField = panelType.GetField("onValueChange", InstanceFlags);
+            if (changeField == null)
+                return;
+
+            object change = changeField.GetValue(component);
+            if (change == null)
+                return;
+
+            MethodInfo invoke = change.GetType().GetMethod("Invoke", InstanceFlags);
+            if (invoke != null)
+                invoke.Invoke(change, null);
         }
 
         private void PollPanel(object panel, ref int lastId, ref bool lastActive)
@@ -125,12 +228,16 @@ namespace Mablackguards.CombatWalkSpeed
 
             try
             {
-                Component spinner = EnsureRow(component);
-                if (spinner != null)
+                Component slider = EnsureRow(component);
+                if (slider != null)
                 {
-                    HookSpinnerChange(component);
+                    HookSliderChange(slider);
                     if (applySavedValue)
-                        SetSpinnerEnabled(spinner, speedEnabled.Value);
+                    {
+                        IncludeSliderColliders(component, slider);
+                        SetSliderFromSpeed(slider, walkSpeed.Value);
+                    }
+                    UpdateValueLabel(component, ReadSliderSpeed(slider));
                 }
             }
             catch (Exception ex)
@@ -141,108 +248,223 @@ namespace Mablackguards.CombatWalkSpeed
 
         private void SavePanel(object panel)
         {
-            Component spinner = FindInjectedSpinner(panel as Component);
-            if (spinner == null)
+            Component component = panel as Component;
+            Component slider = FindInjectedSlider(component);
+            if (slider == null)
                 return;
 
-            bool enabled = ReadSpinnerEnabled(spinner);
-            if (speedEnabled.Value == enabled)
+            float speed = ReadSliderSpeed(slider);
+            if (Math.Abs(walkSpeed.Value - speed) < 0.001f)
                 return;
 
-            speedEnabled.Value = enabled;
-            logger.LogInfo("Combat walk speed " + (enabled ? "enabled" : "disabled") + " from Options");
+            walkSpeed.Value = speed;
+            logger.LogInfo("Combat walk speed set to " + CombatWalkSpeedCurve.Format(speed) + " from Options");
         }
 
         private Component EnsureRow(Component panel)
         {
-            Component existing = FindInjectedSpinner(panel);
+            Component existing = FindInjectedSlider(panel);
             if (existing != null)
                 return existing;
 
-            Component sourceSpinner = ReadComponentField(panel, "hexfieldSpinner");
-            Component sourceLabel = ReadComponentField(panel, "hexfieldLabel");
-            Component previousSpinner = ReadComponentField(panel, "verboseBattlelogSpinner");
+            Component sourceSpinner = ReadComponentField(panel, panelType, "hexfieldSpinner");
+            Component sourceLabel = ReadComponentField(panel, panelType, "hexfieldLabel");
+            Component previousSpinner = ReadComponentField(panel, panelType, "verboseBattlelogSpinner");
             if (sourceSpinner == null)
             {
-                sourceSpinner = ReadComponentField(panel, "verboseBattlelogSpinner");
-                sourceLabel = ReadComponentField(panel, "verboseBattleLogLabel");
-                previousSpinner = ReadComponentField(panel, "tutorialSpinner");
+                sourceSpinner = ReadComponentField(panel, panelType, "verboseBattlelogSpinner");
+                sourceLabel = ReadComponentField(panel, panelType, "verboseBattleLogLabel");
+                previousSpinner = ReadComponentField(panel, panelType, "tutorialSpinner");
             }
             if (sourceSpinner == null || sourceLabel == null)
             {
-                logger.LogWarning("GameOptionsPanel is missing a spinner row to clone.");
+                logger.LogWarning("GameOptionsPanel is missing a row to place the combat walk speed slider.");
+                return null;
+            }
+
+            Component soundPanel = FindSoundPanelFor(panel);
+            Component sourceSlider = ReadComponentField(soundPanel, soundPanelType, "musicSlider");
+            Component sourceValue = ReadComponentField(soundPanel, soundPanelType, "musicValueLabel");
+            if (sourceSlider == null || sourceValue == null)
+            {
+                if (!loggedMissingSlider)
+                {
+                    logger.LogWarning("SoundOptionsPanel is missing a music slider to clone.");
+                    loggedMissingSlider = true;
+                }
                 return null;
             }
 
             Vector3 offset = RowOffset(sourceSpinner.transform, previousSpinner != null ? previousSpinner.transform : null);
-            GameObject clonedSpinnerObject;
-            GameObject clonedLabelObject;
-            CloneRow(panel, sourceSpinner, sourceLabel, offset, out clonedSpinnerObject, out clonedLabelObject);
-            if (clonedSpinnerObject == null || clonedLabelObject == null)
+            GameObject clonedLabelObject = UnityEngine.Object.Instantiate(sourceLabel.gameObject) as GameObject;
+            GameObject clonedSliderObject = UnityEngine.Object.Instantiate(sourceSlider.gameObject) as GameObject;
+            GameObject clonedValueObject = UnityEngine.Object.Instantiate(sourceValue.gameObject) as GameObject;
+            if (clonedLabelObject == null || clonedSliderObject == null || clonedValueObject == null)
                 return null;
 
-            Component clonedSpinner = clonedSpinnerObject.GetComponent(spinnerType) as Component;
-            if (clonedSpinner == null)
-                clonedSpinner = clonedSpinnerObject.GetComponentInChildren(spinnerType) as Component;
+            Transform rowParent = sourceLabel.transform.parent != null ? sourceLabel.transform.parent : panel.transform;
+            Vector3 spinnerLocal = rowParent.InverseTransformPoint(sourceSpinner.transform.position);
+            Vector3 labelLocal = sourceLabel.transform.localPosition + offset;
+            PlaceClone(clonedLabelObject, sourceLabel.transform, labelLocal);
+            PlaceCloneOnParent(clonedValueObject, sourceValue.transform, rowParent, new Vector3(spinnerLocal.x, labelLocal.y, labelLocal.z));
+            PlaceCloneOnParent(clonedSliderObject, sourceSlider.transform, rowParent, new Vector3(labelLocal.x, labelLocal.y - 24f, labelLocal.z));
+            FitSliderToRow(clonedSliderObject, labelLocal.x, spinnerLocal.x + 36f);
+            RebindWidgets(clonedLabelObject);
+            RebindWidgets(clonedValueObject);
+            RebindWidgets(clonedSliderObject);
+
+            Component clonedSlider = clonedSliderObject.GetComponent(sliderType) as Component;
+            if (clonedSlider == null)
+                clonedSlider = clonedSliderObject.GetComponentInChildren(sliderType) as Component;
             Component clonedLabel = clonedLabelObject.GetComponent(locLabelType) as Component;
             if (clonedLabel == null)
                 clonedLabel = clonedLabelObject.GetComponentInChildren(locLabelType) as Component;
-            if (clonedSpinner == null || clonedLabel == null)
+            Component clonedValue = clonedValueObject.GetComponent(uiLabelType) as Component;
+            if (clonedValue == null)
+                clonedValue = clonedValueObject.GetComponentInChildren(uiLabelType) as Component;
+            if (clonedSlider == null || clonedLabel == null || clonedValue == null)
             {
-                logger.LogWarning("Cloned options row is missing UISpinner or label.");
+                logger.LogWarning("Cloned options row is missing UISlider, label, or value text.");
                 return null;
             }
 
-            clonedSpinner.gameObject.name = SpinnerName;
+            clonedSlider.gameObject.name = SliderName;
             clonedLabel.gameObject.name = LabelName;
-            RebindSpinnerButtons(clonedSpinner);
-            ApplySpinnerStates(clonedSpinner);
+            clonedValue.gameObject.name = ValueName;
+            PrepareSlider(clonedSlider);
+            HookSliderChange(clonedSlider);
+            IncludeSliderColliders(panel, clonedSlider);
             SetLabelText(clonedLabel, "Combat walk speed");
-            RegisterFadeHandlers(panel, clonedSpinner);
             RefreshPanelWidgets(panel);
-            ExpandPanelIfNeeded(panel, clonedLabel.transform);
-            SetSpinnerEnabled(clonedSpinner, speedEnabled.Value);
+            RepairHiddenWidgetAlphas(panel);
+            ExpandPanelIfNeeded(panel, clonedSlider.transform);
+            SetSliderFromSpeed(clonedSlider, walkSpeed.Value);
+            UpdateValueLabel(panel, CombatWalkSpeedCurve.ClampSpeed(walkSpeed.Value));
 
-            logger.LogInfo("Added combat walk speed Options row on " + panel.gameObject.name
-                + " offsetY=" + offset.y.ToString("0.0"));
-            return clonedSpinner;
+            logger.LogInfo("Added combat walk speed Options slider on " + panel.gameObject.name
+                + " offsetY=" + offset.y.ToString("0.0")
+                + " speed=" + CombatWalkSpeedCurve.Format(walkSpeed.Value)
+                + " labelLocal=" + clonedLabelObject.transform.localPosition
+                + " sliderLocal=" + clonedSliderObject.transform.localPosition
+                + " valueLocal=" + clonedValueObject.transform.localPosition);
+            return clonedSlider;
         }
 
-        private void CloneRow(Component panel, Component sourceSpinner, Component sourceLabel, Vector3 offset, out GameObject clonedSpinnerObject, out GameObject clonedLabelObject)
+        private static void PlaceClone(GameObject clone, Transform source, Vector3 localPosition)
         {
-            clonedSpinnerObject = null;
-            clonedLabelObject = null;
+            clone.transform.parent = source.parent;
+            clone.transform.localScale = source.localScale;
+            clone.transform.localRotation = source.localRotation;
+            clone.transform.localPosition = localPosition;
+        }
 
-            Transform spinnerParent = sourceSpinner.transform.parent;
-            Transform labelParent = sourceLabel.transform.parent;
-            if (spinnerParent != null && spinnerParent == labelParent && spinnerParent != panel.transform)
+        private static void PlaceCloneOnParent(GameObject clone, Transform scaleSource, Transform parent, Vector3 localPosition)
+        {
+            clone.transform.parent = parent;
+            clone.transform.localScale = scaleSource.localScale;
+            clone.transform.localRotation = scaleSource.localRotation;
+            clone.transform.localPosition = localPosition;
+        }
+
+        private void FitSliderToRow(GameObject sliderObject, float left, float right)
+        {
+            float targetWidth = right - left;
+            if (targetWidth < 80f)
+                targetWidth = 80f;
+
+            Component slider = sliderObject.GetComponent(sliderType) as Component;
+            if (slider != null)
             {
-                GameObject row = UnityEngine.Object.Instantiate(spinnerParent.gameObject) as GameObject;
-                if (row == null)
-                    return;
-                row.name = RowName;
-                row.transform.parent = spinnerParent.parent;
-                row.transform.localScale = spinnerParent.localScale;
-                row.transform.localRotation = spinnerParent.localRotation;
-                row.transform.localPosition = spinnerParent.localPosition + offset;
-                clonedSpinnerObject = row;
-                clonedLabelObject = row;
-                return;
+                MethodInfo init = sliderType.GetMethod("Init", InstanceFlags);
+                if (init != null)
+                    init.Invoke(slider, null);
             }
 
-            clonedSpinnerObject = UnityEngine.Object.Instantiate(sourceSpinner.gameObject) as GameObject;
-            clonedLabelObject = UnityEngine.Object.Instantiate(sourceLabel.gameObject) as GameObject;
-            if (clonedSpinnerObject == null || clonedLabelObject == null)
+            float currentWidth = ReadSliderWidth(sliderObject);
+            if (currentWidth > targetWidth && currentWidth > 1f)
+            {
+                Vector3 scale = sliderObject.transform.localScale;
+                scale.x *= targetWidth / currentWidth;
+                sliderObject.transform.localScale = scale;
+            }
+
+            Vector3 local = sliderObject.transform.localPosition;
+            local.x = left;
+            sliderObject.transform.localPosition = local;
+        }
+
+        private void IncludeSliderColliders(Component panel, Component slider)
+        {
+            if (panel == null || slider == null)
                 return;
 
-            clonedSpinnerObject.transform.parent = sourceSpinner.transform.parent;
-            clonedLabelObject.transform.parent = sourceLabel.transform.parent;
-            clonedSpinnerObject.transform.localScale = sourceSpinner.transform.localScale;
-            clonedLabelObject.transform.localScale = sourceLabel.transform.localScale;
-            clonedSpinnerObject.transform.localRotation = sourceSpinner.transform.localRotation;
-            clonedLabelObject.transform.localRotation = sourceLabel.transform.localRotation;
-            clonedSpinnerObject.transform.localPosition = sourceSpinner.transform.localPosition + offset;
-            clonedLabelObject.transform.localPosition = sourceLabel.transform.localPosition + offset;
+            if (IsPanelActive(panel))
+            {
+                RefreshPanelWidgets(panel);
+                RepairHiddenWidgetAlphas(panel);
+            }
+            if (colliderType == null || fadePanelType == null)
+                return;
+
+            MethodInfo include = fadePanelType.GetMethod("IncludeCollider", InstanceFlags);
+            PropertyInfo enabled = colliderType.GetProperty("enabled", InstanceFlags);
+            Component[] colliders = slider.GetComponentsInChildren(colliderType, true) as Component[];
+            if (colliders == null)
+                return;
+
+            bool active = IsPanelActive(panel);
+            for (int i = 0; i < colliders.Length; i++)
+            {
+                Component collider = colliders[i];
+                if (collider == null)
+                    continue;
+                if (include != null)
+                    include.Invoke(panel, new object[] { collider });
+                if (enabled != null && enabled.CanWrite)
+                    enabled.SetValue(collider, active, null);
+            }
+        }
+
+        private void RebindWidgets(GameObject root)
+        {
+            if (root == null || uiWidgetType == null)
+                return;
+
+            MethodInfo createPanel = uiWidgetType.GetMethod("CreatePanel", InstanceFlags);
+            MethodInfo checkParent = uiWidgetType.GetMethod("CheckParent", InstanceFlags);
+            Component[] widgets = root.GetComponentsInChildren(uiWidgetType, true) as Component[];
+            if (widgets == null)
+                return;
+
+            for (int i = 0; i < widgets.Length; i++)
+            {
+                if (widgets[i] == null)
+                    continue;
+                if (checkParent != null)
+                    checkParent.Invoke(widgets[i], null);
+                if (createPanel != null)
+                    createPanel.Invoke(widgets[i], null);
+            }
+        }
+
+        private float ReadSliderWidth(GameObject sliderObject)
+        {
+            Component slider = sliderObject.GetComponent(sliderType) as Component;
+            if (slider != null)
+            {
+                FieldInfo fullSize = sliderType.GetField("fullSize", InstanceFlags);
+                if (fullSize != null)
+                {
+                    object value = fullSize.GetValue(slider);
+                    if (value is Vector2)
+                    {
+                        float width = ((Vector2)value).x * Math.Abs(sliderObject.transform.localScale.x);
+                        if (width > 1f)
+                            return width;
+                    }
+                }
+            }
+            return 180f * Math.Abs(sliderObject.transform.localScale.x);
         }
 
         private static Vector3 RowOffset(Transform source, Transform previous)
@@ -260,87 +482,96 @@ namespace Mablackguards.CombatWalkSpeed
             return new Vector3(0f, -40f, 0f);
         }
 
-        private void RebindSpinnerButtons(Component spinner)
+        private void PrepareSlider(Component slider)
         {
-            FieldInfo incrementField = spinnerType.GetField("incrementButton", InstanceFlags);
-            FieldInfo decrementField = spinnerType.GetField("decrementButton", InstanceFlags);
-            if (incrementField == null || decrementField == null)
-                return;
+            FieldInfo eventReceiver = sliderType.GetField("eventReceiver", InstanceFlags);
+            FieldInfo functionName = sliderType.GetField("functionName", InstanceFlags);
+            FieldInfo steps = sliderType.GetField("numberOfSteps", InstanceFlags);
+            FieldInfo changeField = sliderType.GetField("onValueChange", InstanceFlags);
+            if (eventReceiver != null)
+                eventReceiver.SetValue(slider, null);
+            if (functionName != null)
+                functionName.SetValue(slider, "");
+            if (steps != null)
+                steps.SetValue(slider, 0);
+            if (changeField != null)
+                changeField.SetValue(slider, null);
 
-            Component increment = incrementField.GetValue(spinner) as Component;
-            Component decrement = decrementField.GetValue(spinner) as Component;
-            if (increment != null && increment.transform.IsChildOf(spinner.transform)
-                && decrement != null && decrement.transform.IsChildOf(spinner.transform))
-                return;
-
-            Component[] buttons = spinner.GetComponentsInChildren(increment != null ? increment.GetType() : spinnerType, true) as Component[];
-            if (buttons == null || buttons.Length < 2)
-                return;
-
-            Component left = null;
-            Component right = null;
-            for (int i = 0; i < buttons.Length; i++)
-            {
-                string name = buttons[i].gameObject.name.ToLowerInvariant();
-                if (name.Contains("left") || name.Contains("prev") || name.Contains("decrement"))
-                    left = buttons[i];
-                else if (name.Contains("right") || name.Contains("next") || name.Contains("increment"))
-                    right = buttons[i];
-            }
-            if (left == null || right == null)
-            {
-                left = buttons[0];
-                right = buttons[buttons.Length - 1];
-            }
-
-            incrementField.SetValue(spinner, right);
-            decrementField.SetValue(spinner, left);
+            MethodInfo init = sliderType.GetMethod("Init", InstanceFlags);
+            if (init != null)
+                init.Invoke(slider, null);
         }
 
-        private void ApplySpinnerStates(Component spinner)
+        private void HookSliderChange(Component slider)
         {
-            string[] states = ReadOnOffStates();
-            MethodInfo setStates = spinnerType.GetMethod("SetStates", InstanceFlags, null, new Type[] { typeof(string[]) }, null);
-            if (setStates != null)
-                setStates.Invoke(spinner, new object[] { states });
-        }
+            if (slider == null || sliderType == null)
+                return;
 
-        private string[] ReadOnOffStates()
-        {
-            try
+            FieldInfo changeField = sliderType.GetField("onValueChange", InstanceFlags);
+            MethodInfo changeMethod = typeof(CombatWalkOptionsMenu).GetMethod("OnInjectedSliderChanged", InstanceFlags);
+            if (changeField == null || changeMethod == null)
+                return;
+
+            Delegate added = Delegate.CreateDelegate(changeField.FieldType, this, changeMethod);
+            Delegate existing = changeField.GetValue(slider) as Delegate;
+            if (existing != null)
             {
-                if (localizationType != null)
+                Delegate[] list = existing.GetInvocationList();
+                for (int i = 0; i < list.Length; i++)
                 {
-                    MethodInfo get = localizationType.GetMethod("Get", StaticFlags, null, new Type[] { typeof(string) }, null);
-                    if (get != null)
-                    {
-                        string packed = get.Invoke(null, new object[] { "mainmenu/options_vsync" }) as string;
-                        if (!string.IsNullOrEmpty(packed) && packed.IndexOf(';') >= 0)
-                            return packed.Split(new char[] { ';' });
-                    }
+                    if (object.ReferenceEquals(list[i].Target, this) && list[i].Method.Name == "OnInjectedSliderChanged")
+                        return;
                 }
             }
-            catch (Exception)
-            {
-            }
-            return new string[] { "Off", "On" };
+            changeField.SetValue(slider, Delegate.Combine(existing, added));
         }
 
-        private void SetSpinnerEnabled(Component spinner, bool enabled)
+        private void SetSliderFromSpeed(Component slider, float speed)
         {
-            PropertyInfo valueIndex = spinnerType.GetProperty("ValueIndex", InstanceFlags);
-            if (valueIndex == null || !valueIndex.CanWrite)
+            PropertyInfo sliderValue = sliderType.GetProperty("sliderValue", InstanceFlags);
+            if (sliderValue == null || !sliderValue.CanWrite)
                 return;
-            valueIndex.SetValue(spinner, enabled ? 1 : 0, null);
+            sliderValue.SetValue(slider, CombatWalkSpeedCurve.SpeedToSlider(speed), null);
         }
 
-        private bool ReadSpinnerEnabled(Component spinner)
+        private float ReadSliderSpeed(Component slider)
         {
-            PropertyInfo valueIndex = spinnerType.GetProperty("ValueIndex", InstanceFlags);
-            if (valueIndex == null || !valueIndex.CanRead)
-                return speedEnabled.Value;
-            object value = valueIndex.GetValue(spinner, null);
-            return value is int && ((int)value) != 0;
+            PropertyInfo sliderValue = sliderType.GetProperty("sliderValue", InstanceFlags);
+            if (sliderValue == null || !sliderValue.CanRead)
+                return CombatWalkSpeedCurve.ClampSpeed(walkSpeed.Value);
+            object value = sliderValue.GetValue(slider, null);
+            if (!(value is float))
+                return CombatWalkSpeedCurve.ClampSpeed(walkSpeed.Value);
+            return CombatWalkSpeedCurve.SliderToSpeed((float)value);
+        }
+
+        private void RefreshLiveLabels(object panel)
+        {
+            Component component = panel as Component;
+            Component slider = FindInjectedSlider(component);
+            if (slider == null)
+                return;
+
+            float speed = ReadSliderSpeed(slider);
+            if (Math.Abs(speed - lastShownSpeed) < 0.001f && IsPanelActive(panel))
+            {
+                UpdateValueLabel(component, speed);
+                return;
+            }
+
+            lastShownSpeed = speed;
+            UpdateValueLabel(component, speed);
+        }
+
+        private void UpdateValueLabel(Component panel, float speed)
+        {
+            Component valueLabel = FindNamedChild(panel, ValueName, uiLabelType);
+            if (valueLabel == null)
+                return;
+
+            PropertyInfo text = uiLabelType.GetProperty("text", InstanceFlags);
+            if (text != null && text.CanWrite)
+                text.SetValue(valueLabel, CombatWalkSpeedCurve.Format(speed), null);
         }
 
         private void SetLabelText(Component locLabel, string text)
@@ -370,55 +601,6 @@ namespace Mablackguards.CombatWalkSpeed
                 textProperty.SetValue(label, text, null);
         }
 
-        private void RegisterFadeHandlers(Component panel, Component spinner)
-        {
-            if (fadePanelType == null)
-                return;
-
-            MethodInfo fadeIn = spinnerType.GetMethod("OnFadeIn", InstanceFlags);
-            MethodInfo fadeOut = spinnerType.GetMethod("OnFadeOut", InstanceFlags);
-            FieldInfo fadeInField = fadePanelType.GetField("onFadeIn", InstanceFlags);
-            FieldInfo fadeOutField = fadePanelType.GetField("onFadeOut", InstanceFlags);
-            if (fadeIn == null || fadeOut == null || fadeInField == null || fadeOutField == null)
-                return;
-
-            CombineFade(panel, fadeInField, fadeIn, spinner);
-            CombineFade(panel, fadeOutField, fadeOut, spinner);
-        }
-
-        private static void CombineFade(Component panel, FieldInfo field, MethodInfo method, Component spinner)
-        {
-            Type actionType = field.FieldType;
-            Delegate added = Delegate.CreateDelegate(actionType, spinner, method);
-            Delegate existing = field.GetValue(panel) as Delegate;
-            field.SetValue(panel, Delegate.Combine(existing, added));
-        }
-
-        private void HookSpinnerChange(Component panel)
-        {
-            Component spinner = FindInjectedSpinner(panel);
-            if (spinner == null || panelType == null || spinnerType == null)
-                return;
-
-            FieldInfo changeField = spinnerType.GetField("onStateChange", InstanceFlags);
-            MethodInfo changeMethod = panelType.GetMethod("OnSpinnerChange", InstanceFlags);
-            if (changeField == null || changeMethod == null)
-                return;
-
-            Delegate added = Delegate.CreateDelegate(changeField.FieldType, panel, changeMethod);
-            Delegate existing = changeField.GetValue(spinner) as Delegate;
-            if (existing != null)
-            {
-                Delegate[] list = existing.GetInvocationList();
-                for (int i = 0; i < list.Length; i++)
-                {
-                    if (object.ReferenceEquals(list[i].Target, panel) && list[i].Method.Name == "OnSpinnerChange")
-                        return;
-                }
-            }
-            changeField.SetValue(spinner, Delegate.Combine(existing, added));
-        }
-
         private void RefreshPanelWidgets(Component panel)
         {
             MethodInfo refresh = panel.GetType().GetMethod("RefreshWidgets", InstanceFlags);
@@ -426,6 +608,39 @@ namespace Mablackguards.CombatWalkSpeed
                 refresh = fadePanelType.GetMethod("RefreshWidgets", InstanceFlags);
             if (refresh != null)
                 refresh.Invoke(panel, null);
+        }
+
+        // RefreshWidgets stores each widget's current alpha as the fade-in target.
+        // Hidden Options panels sit at alpha 0, so a refresh while closed would
+        // make the next Activate fade the whole Game panel in invisible.
+        private void RepairHiddenWidgetAlphas(Component panel)
+        {
+            if (fadePanelType == null || panel == null)
+                return;
+
+            FieldInfo widgetsField = fadePanelType.GetField("_childWidgets", InstanceFlags);
+            if (widgetsField == null)
+                return;
+
+            IDictionary widgets = widgetsField.GetValue(panel) as IDictionary;
+            if (widgets == null || widgets.Count == 0)
+                return;
+
+            ArrayList keys = new ArrayList(widgets.Keys);
+            int repaired = 0;
+            for (int i = 0; i < keys.Count; i++)
+            {
+                object key = keys[i];
+                object value = widgets[key];
+                if (value is float && ((float)value) <= 0.01f)
+                {
+                    widgets[key] = 1f;
+                    repaired++;
+                }
+            }
+
+            if (repaired > 0 && IsPanelActive(panel))
+                logger.LogInfo("Restored " + repaired + " hidden Options widget alphas on " + panel.gameObject.name);
         }
 
         private void ExpandPanelIfNeeded(Component panel, Transform clonedLabel)
@@ -450,34 +665,59 @@ namespace Mablackguards.CombatWalkSpeed
             Vector3 size = (Vector3)sizeValue;
             float overflow = background.position.y - clonedLabel.position.y;
             if (overflow < 24f)
-                resize.Invoke(panel, new object[] { size.x, size.y + 40f });
+                resize.Invoke(panel, new object[] { size.x, size.y + 80f });
         }
 
-        private Component FindInjectedSpinner(Component panel)
+        private Component FindInjectedSlider(Component panel)
         {
-            if (panel == null || spinnerType == null)
+            return FindNamedChild(panel, SliderName, sliderType);
+        }
+
+        private Component FindNamedChild(Component panel, string objectName, Type componentType)
+        {
+            if (panel == null || componentType == null)
                 return null;
 
-            Transform named = panel.transform.Find(SpinnerName);
+            Transform named = panel.transform.Find(objectName);
             if (named != null)
             {
-                Component spinner = named.GetComponent(spinnerType) as Component;
-                if (spinner != null)
-                    return spinner;
+                Component component = named.GetComponent(componentType) as Component;
+                if (component != null)
+                    return component;
             }
 
-            Component[] spinners = panel.GetComponentsInChildren(spinnerType, true) as Component[];
-            if (spinners == null)
+            Component[] components = panel.GetComponentsInChildren(componentType, true) as Component[];
+            if (components == null)
                 return null;
-            for (int i = 0; i < spinners.Length; i++)
+            for (int i = 0; i < components.Length; i++)
             {
-                if (spinners[i] != null && spinners[i].gameObject.name == SpinnerName)
-                    return spinners[i];
+                if (components[i] != null && components[i].gameObject.name == objectName)
+                    return components[i];
             }
             return null;
         }
 
         private object GetManagerPanel(Type managerType)
+        {
+            return GetManagerField(managerType, "gameOptionsPanel");
+        }
+
+        private Component FindSoundPanelFor(Component gamePanel)
+        {
+            Component mainGame = GetManagerPanel(mainMenuType) as Component;
+            Component ingameGame = GetManagerPanel(ingameMenuType) as Component;
+            if (gamePanel != null && mainGame != null && gamePanel.GetInstanceID() == mainGame.GetInstanceID())
+                return GetManagerField(mainMenuType, "soundOptionsPanel") as Component;
+            if (gamePanel != null && ingameGame != null && gamePanel.GetInstanceID() == ingameGame.GetInstanceID())
+                return GetManagerField(ingameMenuType, "soundOptionsPanel") as Component;
+
+            Component sound = GetManagerField(mainMenuType, "soundOptionsPanel") as Component;
+            if (sound != null)
+                return sound;
+            return GetManagerField(ingameMenuType, "soundOptionsPanel") as Component;
+        }
+
+        private object GetManagerField(Type managerType, string fieldName)
         {
             if (managerType == null)
                 return null;
@@ -493,7 +733,7 @@ namespace Mablackguards.CombatWalkSpeed
             if (manager == null)
                 return null;
 
-            FieldInfo panelField = managerType.GetField("gameOptionsPanel", InstanceFlags);
+            FieldInfo panelField = managerType.GetField(fieldName, InstanceFlags);
             return panelField != null ? panelField.GetValue(manager) : null;
         }
 
@@ -508,9 +748,11 @@ namespace Mablackguards.CombatWalkSpeed
             return value is bool && (bool)value;
         }
 
-        private Component ReadComponentField(Component panel, string fieldName)
+        private Component ReadComponentField(Component panel, Type type, string fieldName)
         {
-            FieldInfo field = panelType.GetField(fieldName, InstanceFlags);
+            if (panel == null || type == null)
+                return null;
+            FieldInfo field = type.GetField(fieldName, InstanceFlags);
             if (field == null)
                 return null;
             return field.GetValue(panel) as Component;
@@ -527,7 +769,7 @@ namespace Mablackguards.CombatWalkSpeed
                 Type harmonyMethodType = FindType("HarmonyLib.HarmonyMethod");
                 if (harmonyType == null || harmonyMethodType == null)
                 {
-                    logger.LogWarning("Harmony is unavailable. Options changes will apply as soon as the spinner moves.");
+                    logger.LogWarning("Harmony is unavailable. Options changes will apply as soon as the slider moves.");
                     return;
                 }
 
@@ -537,20 +779,20 @@ namespace Mablackguards.CombatWalkSpeed
                 });
                 if (patch == null)
                 {
-                    logger.LogWarning("Harmony.Patch was not found. Options changes will apply as soon as the spinner moves.");
+                    logger.LogWarning("Harmony.Patch was not found. Options changes will apply as soon as the slider moves.");
                     return;
                 }
 
                 PatchOne(harmony, patch, harmonyMethodType, "RefreshValues", "AfterRefreshValues", false);
                 PatchOne(harmony, patch, harmonyMethodType, "ActivateFinished", "AfterActivateFinished", false);
-                PatchOne(harmony, patch, harmonyMethodType, "OnConfirmSaveChanges", "AfterConfirmSave", false);
+                PatchOne(harmony, patch, harmonyMethodType, "OnConfirmSaveChanges", "BeforeConfirmSave", true);
                 PatchOne(harmony, patch, harmonyMethodType, "OnRestoreDefaultClick", "BeforeRestoreDefaults", true);
                 harmonyPatched = true;
             }
             catch (Exception ex)
             {
                 harmonyPatched = false;
-                logger.LogWarning("Could not patch GameOptionsPanel: " + ex.Message + ". Options changes will apply as soon as the spinner moves.");
+                logger.LogWarning("Could not patch GameOptionsPanel: " + ex.Message + ". Options changes will apply as soon as the slider moves.");
             }
         }
 
@@ -570,17 +812,23 @@ namespace Mablackguards.CombatWalkSpeed
 
         private void ResolveTypes()
         {
-            if (typesResolved && panelType != null)
+            if (typesResolved && panelType != null && sliderType != null)
                 return;
 
             panelType = FindType("GameOptionsPanel");
-            spinnerType = FindType("UISpinner");
+            soundPanelType = FindType("SoundOptionsPanel");
+            sliderType = FindType("UISlider");
             locLabelType = FindType("UILocalicedLabel");
+            uiLabelType = FindType("UILabel");
+            uiWidgetType = FindType("UIWidget");
+            colliderType = FindType("Collider");
+            if (colliderType == null)
+                colliderType = typeof(Collider);
             mainMenuType = FindType("MainMenuManager");
             ingameMenuType = FindType("IngameMenuManager");
             fadePanelType = FindType("FadeMenuPanel");
-            localizationType = FindType("Localization");
-            typesResolved = panelType != null && spinnerType != null && locLabelType != null;
+            typesResolved = panelType != null && soundPanelType != null && sliderType != null
+                && locLabelType != null && uiLabelType != null && uiWidgetType != null && colliderType != null;
             if (!typesResolved && !loggedMissingTypes && panelType == null)
             {
                 // Main menu types can appear after the first scene load.
