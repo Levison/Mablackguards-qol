@@ -8,7 +8,7 @@ using UnityEngine;
 
 namespace Mablackguards.CombatWalkSpeed
 {
-    [BepInPlugin("qol.mablackguards.combatwalkspeed", "Blackguards 2 Combat Walk Speed", "0.3.0")]
+    [BepInPlugin("qol.mablackguards.combatwalkspeed", "Blackguards 2 Combat Walk Speed", "0.4.0")]
     public class CombatWalkSpeedPlugin : BaseUnityPlugin
     {
         private const BindingFlags InstanceFlags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
@@ -25,6 +25,7 @@ namespace Mablackguards.CombatWalkSpeed
         private FieldInfo speedScaleField;
         private MethodInfo multiplySpeedScales;
         private CombatWalkOptionsMenu optionsMenu;
+        private CombatPlaybackSpeed playback;
         private bool overlayVisible;
         private bool wasOpen;
         private float windowOpenedAt;
@@ -32,10 +33,10 @@ namespace Mablackguards.CombatWalkSpeed
 
         private void Awake()
         {
-            speedEnabled = Config.Bind("General", "Enabled", true, "Legacy On/Off flag. Off is migrated to WalkSpeed 1. Use Options > Game to change walk speed.");
-            walkSpeed = Config.Bind("General", "WalkSpeed", 2f, "Walk, turn, and walk-animation multiplier used only while a combat walk window is open. Options > Game sets this with a logarithmic slider: 1x at 25%, 15x at maximum.");
+            speedEnabled = Config.Bind("General", "Enabled", true, "Legacy On/Off flag. Off is migrated to WalkSpeed 1. Use Options > Game to change combat speed.");
+            walkSpeed = Config.Bind("General", "WalkSpeed", 2f, "Combat playback multiplier for walks, turns, action animations, camera pans, and projectiles. Options > Game sets this with a logarithmic slider: 1x at 25%, 15x at maximum.");
             moveEpsilon = Config.Bind("General", "MoveEpsilon", 0.01f, "Minimum per-frame movement that counts as a combat walk.");
-            showOverlay = Config.Bind("General", "ShowOverlay", true, "Show the combat-walk speed overlay. F9 toggles it.");
+            showOverlay = Config.Bind("General", "ShowOverlay", true, "Show the combat speed overlay. F9 toggles it.");
             if (!speedEnabled.Value)
             {
                 walkSpeed.Value = 1f;
@@ -44,7 +45,8 @@ namespace Mablackguards.CombatWalkSpeed
             overlayVisible = showOverlay.Value;
             lastMusicSnapshot = "";
             optionsMenu = new CombatWalkOptionsMenu(walkSpeed, Logger);
-            Logger.LogInfo("Combat walk speed plugin loaded. Options > Game sets walk speed. Current multiplier: " + CurrentMultiplier().ToString("0.00"));
+            playback = new CombatPlaybackSpeed(Logger);
+            Logger.LogInfo("Combat speed plugin loaded. Options > Game sets combat playback speed. Current multiplier: " + CurrentMultiplier().ToString("0.00"));
         }
 
         private void Start()
@@ -71,16 +73,16 @@ namespace Mablackguards.CombatWalkSpeed
             CombatWalkWindow.Tick(moveEpsilon.Value);
             CombatWalkSnapshot state = CombatWalkWindow.Current;
             float multiplier = CurrentMultiplier();
+            playback.Tick(state.InBattle, state.Paused, multiplier);
 
             if (state.IsOpen && !wasOpen)
                 windowOpenedAt = Time.realtimeSinceStartup;
 
-            if (state.IsOpen && Math.Abs(multiplier - 1f) > 0.001f)
-                ApplyToWalkers(multiplier);
-            else
+            // Walk translation, knockback, trip-back, and scripted moves all
+            // read MobileObject._speed. Playback keeps that field raised for
+            // the live battle, so the walk window only logs.
+            if (!state.IsOpen)
                 RestoreAll("window-closed");
-
-            HoldAppliedSpeeds();
 
             if (state.IsOpen && !wasOpen)
             {
@@ -88,6 +90,7 @@ namespace Mablackguards.CombatWalkSpeed
                     + " movers=" + state.MovingUnitCount
                     + " multiplier=" + multiplier.ToString("0.00")
                     + " applied=" + applied.Count
+                    + " playback=" + (playback.Active ? "yes" : "no")
                     + " timeScale=" + Time.timeScale.ToString("0.00"));
                 LogMusicSnapshot("walk-open");
             }
@@ -103,19 +106,11 @@ namespace Mablackguards.CombatWalkSpeed
             wasOpen = state.IsOpen;
         }
 
-        private void LateUpdate()
-        {
-            HoldAppliedSpeeds();
-        }
-
-        private void FixedUpdate()
-        {
-            HoldAppliedSpeeds();
-        }
-
         private void OnDestroy()
         {
             RestoreAll("plugin-destroy");
+            if (playback != null)
+                playback.RestoreAll("plugin-destroy");
         }
 
         private void OnGUI()
@@ -124,9 +119,10 @@ namespace Mablackguards.CombatWalkSpeed
                 return;
 
             CombatWalkSnapshot state = CombatWalkWindow.Current;
-            string line = "Walk speed " + CurrentMultiplier().ToString("0.00") + "x"
-                + " window=" + (state.IsOpen ? "OPEN" : "closed")
-                + " applied=" + applied.Count;
+            string line = "Combat speed " + CurrentMultiplier().ToString("0.00") + "x"
+                + " walk=" + (state.IsOpen ? "OPEN" : "closed")
+                + " playback=" + (playback != null && playback.Active ? "OPEN" : "closed")
+                + " movers=" + (playback != null ? playback.ScaledSpeedCount : 0);
             GUI.Label(new Rect(12f, 12f, 520f, 24f), line);
         }
 
@@ -179,30 +175,19 @@ namespace Mablackguards.CombatWalkSpeed
                 return;
             }
 
+            // Turns and animator scales stay raised for the whole battle so
+            // attacks, casts, and hit reactions keep the same multiplier.
             float targetSpeed = originalSpeed * multiplier;
-            float targetTurn = originalTurn * multiplier;
-            if (!WriteField(mobile, speedField, targetSpeed) || !WriteField(mobile, turnSpeedField, targetTurn))
+            float targetTurn = originalTurn;
+            if (!WriteField(mobile, speedField, targetSpeed))
             {
                 Logger.LogWarning("Could not write MobileObject speed fields on " + mobile.gameObject.name);
                 return;
             }
 
             Component animator = FindAnimator(mobile);
-            bool animatorApplied = false;
-            float animatorSpeed = 0f;
-            if (animator != null && multiplySpeedScales != null)
-            {
-                try
-                {
-                    multiplySpeedScales.Invoke(animator, new object[] { multiplier });
-                    animatorApplied = true;
-                    animatorSpeed = ReadAnimatorSpeed(animator);
-                }
-                catch (Exception ex)
-                {
-                    Logger.LogWarning("Could not raise ObjectAnimator speed on " + mobile.gameObject.name + ": " + ex.Message);
-                }
-            }
+            bool animatorApplied = playback != null && playback.Active;
+            float animatorSpeed = ReadAnimatorSpeed(animator);
 
             AppliedSpeed record = new AppliedSpeed();
             record.Mobile = mobile;
@@ -240,9 +225,7 @@ namespace Mablackguards.CombatWalkSpeed
                 return;
 
             float currentSpeed = ReadField(record.Mobile, speedField, record.TargetSpeed);
-            float currentTurn = ReadField(record.Mobile, turnSpeedField, record.TargetTurnSpeed);
-            bool drifted = Math.Abs(currentSpeed - record.TargetSpeed) > 0.001f
-                || Math.Abs(currentTurn - record.TargetTurnSpeed) > 0.001f;
+            bool drifted = Math.Abs(currentSpeed - record.TargetSpeed) > 0.001f;
             if (!drifted)
                 return;
 
@@ -250,14 +233,11 @@ namespace Mablackguards.CombatWalkSpeed
             {
                 Logger.LogInfo("Walk speed drifted walker=" + record.Mobile.gameObject.name
                     + " speed=" + currentSpeed.ToString("0.00")
-                    + " target=" + record.TargetSpeed.ToString("0.00")
-                    + " turnSpeed=" + currentTurn.ToString("0.00")
-                    + " turnTarget=" + record.TargetTurnSpeed.ToString("0.00"));
+                    + " target=" + record.TargetSpeed.ToString("0.00"));
                 record.DriftLogged = true;
             }
 
             WriteField(record.Mobile, speedField, record.TargetSpeed);
-            WriteField(record.Mobile, turnSpeedField, record.TargetTurnSpeed);
         }
 
         private static float ReadAnimatorSpeed(Component animator)
@@ -309,22 +289,7 @@ namespace Mablackguards.CombatWalkSpeed
             applied.Remove(id);
 
             if (record.Mobile != null)
-            {
                 WriteField(record.Mobile, speedField, record.OriginalSpeed);
-                WriteField(record.Mobile, turnSpeedField, record.OriginalTurnSpeed);
-            }
-
-            if (record.AnimatorApplied && record.Animator != null && multiplySpeedScales != null && record.Multiplier != 0f)
-            {
-                try
-                {
-                    multiplySpeedScales.Invoke(record.Animator, new object[] { 1f / record.Multiplier });
-                }
-                catch (Exception ex)
-                {
-                    Logger.LogWarning("Could not restore ObjectAnimator speed: " + ex.Message);
-                }
-            }
 
             string name = record.Mobile != null ? record.Mobile.gameObject.name : "(gone)";
             Logger.LogInfo("Walk speed restored walker=" + name

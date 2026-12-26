@@ -334,7 +334,7 @@ namespace Mablackguards.CombatWalkSpeed
             PrepareSlider(clonedSlider);
             HookSliderChange(clonedSlider);
             IncludeSliderColliders(panel, clonedSlider);
-            SetLabelText(clonedLabel, "Combat walk speed");
+            SetLabelText(clonedLabel, "Combat speed");
             RefreshPanelWidgets(panel);
             RepairHiddenWidgetAlphas(panel);
             ExpandPanelIfNeeded(panel, clonedSlider.transform);

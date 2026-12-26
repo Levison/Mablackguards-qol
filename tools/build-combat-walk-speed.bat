@@ -19,6 +19,7 @@ if not exist "%OUT%" mkdir "%OUT%"
   "%~dp0..\src\Mablackguards.CombatWalkDebug\CombatWalkSnapshot.cs" ^
   "%~dp0..\src\Mablackguards.CombatWalkDebug\CombatWalkWindow.cs" ^
   "%~dp0..\src\Mablackguards.CombatWalkSpeed\CombatWalkOptionsMenu.cs" ^
+  "%~dp0..\src\Mablackguards.CombatWalkSpeed\CombatPlaybackSpeed.cs" ^
   "%~dp0..\src\Mablackguards.CombatWalkSpeed\CombatWalkSpeedPlugin.cs"
 
 if errorlevel 1 exit /b 1
