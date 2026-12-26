@@ -61,6 +61,7 @@ namespace System
         public static bool operator ==(string a, string b) { return false; }
         public static bool operator !=(string a, string b) { return false; }
         public int IndexOf(char value) { return 0; }
+        public int IndexOf(string value) { return 0; }
         public string[] Split(char[] separator) { return null; }
         public bool Contains(string value) { return false; }
         public string ToLowerInvariant() { return null; }
@@ -75,7 +76,9 @@ namespace System
     {
         public string Name { get { return null; } }
         public string FullName { get { return null; } }
+        public Type BaseType { get { return null; } }
         public bool IsAssignableFrom(Type c) { return false; }
+        public bool IsInstanceOfType(object o) { return false; }
         public System.Reflection.FieldInfo GetField(string name, System.Reflection.BindingFlags bindingAttr) { return null; }
         public System.Reflection.PropertyInfo GetProperty(string name, System.Reflection.BindingFlags bindingAttr) { return null; }
         public System.Reflection.MethodInfo GetMethod(string name, System.Reflection.BindingFlags bindingAttr) { return null; }

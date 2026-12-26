@@ -68,6 +68,13 @@ $plugins = @(
             (Join-Path $repo 'src\Mablackguards.CombatWalkSpeed\CombatWalkOptionsMenu.cs'),
             (Join-Path $repo 'src\Mablackguards.CombatWalkSpeed\CombatWalkSpeedPlugin.cs')
         )
+    },
+    @{
+        Name = 'Mablackguards.SkipFrozenTurns.dll'
+        Sources = @(
+            (Join-Path $repo 'src\Mablackguards.SkipFrozenTurns\SkipFrozenTurnsOptionsMenu.cs'),
+            (Join-Path $repo 'src\Mablackguards.SkipFrozenTurns\SkipFrozenTurnsPlugin.cs')
+        )
     }
 )
 
