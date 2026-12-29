@@ -45,7 +45,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\build-release.ps1
 
 That writes `dist\Install-Mablackguards.cmd`, `dist\Mablackguards-qol.zip`, and `dist\SHA256SUMS.txt`. Pass `-GameDir` to compile the plugins against the installed game assemblies. Without the game, the build uses the compile-only references in `refs\` and retargets the plugins to the Unity mscorlib identity.
 
-The GitHub Actions workflow publishes those three files to the latest release whenever `main` changes.
+The GitHub Actions workflow cuts a new tag and release with those three files whenever `main` changes.
 
 ## Manual build
 
