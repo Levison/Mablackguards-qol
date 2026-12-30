@@ -45,6 +45,7 @@ $cecilDll = Join-Path $bepinexExtract 'BepInEx\core\Mono.Cecil.dll'
 $pluginDir = Join-Path $stage 'payload\plugins'
 $patcherOut = Join-Path $stage 'payload\tools\PatchBepInExThreading.exe'
 $retargetOut = Join-Path $cache 'RetargetPluginRefs.exe'
+$verifyOut = Join-Path $cache 'VerifyPluginRefs.exe'
 $stubDir = Join-Path $cache 'refs'
 New-Item -ItemType Directory -Force -Path $stubDir | Out-Null
 
@@ -120,15 +121,38 @@ if ($managed) {
 if ($LASTEXITCODE -ne 0) { throw 'Patcher compile failed' }
 Copy-Item $cecilDll (Join-Path $stage 'payload\tools\Mono.Cecil.dll') -Force
 
+& $csc /nologo /platform:x86 /target:exe "/out:$verifyOut" "/reference:$cecilDll" (Join-Path $repo 'tools\VerifyPluginRefs.cs')
+if ($LASTEXITCODE -ne 0) { throw 'Plugin reference verifier compile failed' }
+Copy-Item $cecilDll (Join-Path $cache 'Mono.Cecil.dll') -Force
+
 if (-not $managed) {
     & $csc /nologo /platform:x86 /target:exe "/out:$retargetOut" "/reference:$cecilDll" (Join-Path $repo 'tools\RetargetPluginRefs.cs')
     if ($LASTEXITCODE -ne 0) { throw 'Retarget tool compile failed' }
-    Copy-Item $cecilDll (Join-Path $cache 'Mono.Cecil.dll') -Force
     foreach ($plugin in $plugins) {
         & $retargetOut (Join-Path $pluginDir $plugin.Name)
         if ($LASTEXITCODE -ne 0) { throw "Plugin retarget failed: $($plugin.Name)" }
     }
 }
+
+$verifyArgs = @(
+    '--mscorlib-types', (Join-Path $repo 'refs\runtime-mscorlib-types.txt'),
+    '--unityengine-types', (Join-Path $repo 'refs\runtime-unityengine-types.txt'),
+    '--bepinex', $bepinexDll
+)
+if ($managed) {
+    $verifyArgs += @('--resolve-dir', $managed)
+} else {
+    $verifyArgs += @(
+        '--resolve-dir', $stubDir,
+        '--stub-mscorlib', (Join-Path $stubDir 'mscorlib.dll'),
+        '--stub-unityengine', (Join-Path $stubDir 'UnityEngine.dll')
+    )
+}
+foreach ($plugin in $plugins) {
+    $verifyArgs += (Join-Path $pluginDir $plugin.Name)
+}
+& $verifyOut @verifyArgs
+if ($LASTEXITCODE -ne 0) { throw 'Plugin reference verification failed' }
 
 Copy-Item (Join-Path $repo 'scripts\install.ps1') (Join-Path $stage 'scripts\install.ps1') -Force
 Copy-Item (Join-Path $repo 'scripts\install.cmd') (Join-Path $stage 'install.cmd') -Force
