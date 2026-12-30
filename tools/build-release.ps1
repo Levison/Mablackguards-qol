@@ -137,13 +137,14 @@ if (-not $managed) {
 $verifyArgs = @(
     '--mscorlib-types', (Join-Path $repo 'refs\runtime-mscorlib-types.txt'),
     '--unityengine-types', (Join-Path $repo 'refs\runtime-unityengine-types.txt'),
+    '--mscorlib-members', (Join-Path $repo 'refs\runtime-mscorlib-members.txt'),
+    '--unityengine-members', (Join-Path $repo 'refs\runtime-unityengine-members.txt'),
     '--bepinex', $bepinexDll
 )
 if ($managed) {
     $verifyArgs += @('--resolve-dir', $managed)
 } else {
     $verifyArgs += @(
-        '--resolve-dir', $stubDir,
         '--stub-mscorlib', (Join-Path $stubDir 'mscorlib.dll'),
         '--stub-unityengine', (Join-Path $stubDir 'UnityEngine.dll')
     )
@@ -153,6 +154,66 @@ foreach ($plugin in $plugins) {
 }
 & $verifyOut @verifyArgs
 if ($LASTEXITCODE -ne 0) { throw 'Plugin reference verification failed' }
+
+if (-not $managed) {
+    # The previous stub declared Dictionary.GetEnumerator as returning IEnumerator<KeyValuePair<,>>.
+    # That name exists on Unity 4, but the runtime signature returns Dictionary.Enumerator, so a
+    # name-only check would miss the MissingMethodException. Rebuild one plugin against that
+    # mismatched stub and require the verifier to reject it.
+    $mismatchDir = Join-Path $cache 'enumerator-mismatch'
+    if (Test-Path $mismatchDir) { Remove-Item $mismatchDir -Recurse -Force }
+    New-Item -ItemType Directory -Force -Path $mismatchDir | Out-Null
+    $badStubSource = Join-Path $mismatchDir 'mscorlib.cs'
+    $stubText = [System.IO.File]::ReadAllText((Join-Path $repo 'refs\mscorlib.cs'))
+    $dictionaryEnumerator = "        // Unity 4 / Mono 2.0 Dictionary<TKey,TValue>.GetEnumerator returns the nested`r`n        // Enumerator struct. Returning IEnumerator<KeyValuePair<TKey,TValue>> compiles`r`n        // against a modern stub shape and throws MissingMethodException in the game.`r`n        public Enumerator GetEnumerator() { return new Enumerator(); }"
+    $dictionaryMismatch = "        public IEnumerator<KeyValuePair<TKey, TValue>> GetEnumerator() { return null; }"
+    if ($stubText.IndexOf($dictionaryEnumerator) -lt 0) {
+        $dictionaryEnumerator = $dictionaryEnumerator.Replace("`r`n", "`n")
+    }
+    if ($stubText.IndexOf($dictionaryEnumerator) -lt 0) {
+        throw 'Could not find Dictionary.GetEnumerator in the mscorlib stub.'
+    }
+    $stubText = $stubText.Replace($dictionaryEnumerator, $dictionaryMismatch)
+    if ($stubText -notmatch 'IEnumerator<KeyValuePair<TKey, TValue>> GetEnumerator') {
+        throw 'Could not construct the mismatched Dictionary.GetEnumerator stub.'
+    }
+    $utf8 = New-Object System.Text.UTF8Encoding $false
+    [System.IO.File]::WriteAllText($badStubSource, $stubText, $utf8)
+    $badMscorlib = Join-Path $mismatchDir 'mscorlib.dll'
+    $badUnity = Join-Path $mismatchDir 'UnityEngine.dll'
+    $badPlugin = Join-Path $mismatchDir 'Mablackguards.CombatWalkSpeed.dll'
+    & $csc /nologo /noconfig /nostdlib /target:library "/out:$badMscorlib" $badStubSource
+    if ($LASTEXITCODE -ne 0) { throw 'Mismatched mscorlib stub compile failed' }
+    & $csc /nologo /noconfig /nostdlib /target:library "/out:$badUnity" "/reference:$badMscorlib" (Join-Path $repo 'refs\UnityEngine.cs')
+    if ($LASTEXITCODE -ne 0) { throw 'Mismatched UnityEngine stub compile failed' }
+    $walkPlugin = $plugins | Where-Object { $_.Name -eq 'Mablackguards.CombatWalkSpeed.dll' } | Select-Object -First 1
+    Compile-Plugin $badPlugin $walkPlugin.Sources $badMscorlib $badUnity $null
+    & $retargetOut $badPlugin
+    if ($LASTEXITCODE -ne 0) { throw 'Mismatched plugin retarget failed' }
+    $mismatchArgs = @(
+        '--mscorlib-types', (Join-Path $repo 'refs\runtime-mscorlib-types.txt'),
+        '--unityengine-types', (Join-Path $repo 'refs\runtime-unityengine-types.txt'),
+        '--mscorlib-members', (Join-Path $repo 'refs\runtime-mscorlib-members.txt'),
+        '--unityengine-members', (Join-Path $repo 'refs\runtime-unityengine-members.txt'),
+        '--bepinex', $bepinexDll,
+        '--stub-mscorlib', $badMscorlib,
+        '--stub-unityengine', $badUnity,
+        $badPlugin
+    )
+    $previousErrorAction = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    $mismatchOutput = & $verifyOut @mismatchArgs 2>&1
+    $mismatchExit = $LASTEXITCODE
+    $ErrorActionPreference = $previousErrorAction
+    $mismatchText = ($mismatchOutput | Out-String)
+    if ($mismatchExit -eq 0) {
+        throw 'Plugin reference verification accepted a mismatched Dictionary.GetEnumerator signature.'
+    }
+    if ($mismatchText -notmatch 'GetEnumerator') {
+        throw "Verifier rejected the mismatched plugin, but the error did not mention GetEnumerator:`n$mismatchText"
+    }
+    Write-Host 'Verifier rejected the mismatched Dictionary.GetEnumerator signature.'
+}
 
 Copy-Item (Join-Path $repo 'scripts\install.ps1') (Join-Path $stage 'scripts\install.ps1') -Force
 Copy-Item (Join-Path $repo 'scripts\install.cmd') (Join-Path $stage 'install.cmd') -Force

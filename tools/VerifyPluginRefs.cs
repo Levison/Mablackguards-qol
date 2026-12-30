@@ -11,6 +11,8 @@ internal static class Program
     {
         string mscorlibTypesPath = null;
         string unityTypesPath = null;
+        string mscorlibMembersPath = null;
+        string unityMembersPath = null;
         string bepinexPath = null;
         string resolveDir = null;
         string stubMscorlib = null;
@@ -22,6 +24,8 @@ internal static class Program
             string arg = args[i];
             if (arg == "--mscorlib-types" && i + 1 < args.Length) mscorlibTypesPath = args[++i];
             else if (arg == "--unityengine-types" && i + 1 < args.Length) unityTypesPath = args[++i];
+            else if (arg == "--mscorlib-members" && i + 1 < args.Length) mscorlibMembersPath = args[++i];
+            else if (arg == "--unityengine-members" && i + 1 < args.Length) unityMembersPath = args[++i];
             else if (arg == "--bepinex" && i + 1 < args.Length) bepinexPath = args[++i];
             else if (arg == "--resolve-dir" && i + 1 < args.Length) resolveDir = args[++i];
             else if (arg == "--stub-mscorlib" && i + 1 < args.Length) stubMscorlib = args[++i];
@@ -34,24 +38,32 @@ internal static class Program
             else plugins.Add(arg);
         }
 
-        if (mscorlibTypesPath == null || unityTypesPath == null || bepinexPath == null || plugins.Count == 0)
+        if (mscorlibTypesPath == null || unityTypesPath == null || mscorlibMembersPath == null || unityMembersPath == null || bepinexPath == null || plugins.Count == 0)
         {
-            Console.Error.WriteLine("Usage: VerifyPluginRefs --mscorlib-types <file> --unityengine-types <file> --bepinex <BepInEx.dll> [--resolve-dir <dir>] [--stub-mscorlib <dll>] [--stub-unityengine <dll>] <plugin.dll>...");
+            Console.Error.WriteLine("Usage: VerifyPluginRefs --mscorlib-types <file> --unityengine-types <file> --mscorlib-members <file> --unityengine-members <file> --bepinex <BepInEx.dll> [--resolve-dir <dir>] [--stub-mscorlib <dll>] [--stub-unityengine <dll>] <plugin.dll>...");
             return 2;
         }
 
         var errors = new List<string>();
         HashSet<string> mscorlibTypes = LoadAllowlist(mscorlibTypesPath, errors);
         HashSet<string> unityTypes = LoadAllowlist(unityTypesPath, errors);
+        MemberAllowlist mscorlibMembers = MemberAllowlist.Load(mscorlibMembersPath, errors);
+        MemberAllowlist unityMembers = MemberAllowlist.Load(unityMembersPath, errors);
         if (mscorlibTypes.Contains("System.Assembly"))
             errors.Add(mscorlibTypesPath + " lists System.Assembly, which does not exist in Unity 4 / Mono 2.0 mscorlib.");
         if (!mscorlibTypes.Contains("System.Reflection.Assembly"))
             errors.Add(mscorlibTypesPath + " is missing System.Reflection.Assembly.");
+        if (mscorlibTypes.Contains("System.Action"))
+            errors.Add(mscorlibTypesPath + " lists System.Action, which does not exist in Unity 4 / Mono 2.0 mscorlib.");
+        if (!mscorlibMembers.ContainsMethod("System.Collections.Generic.Dictionary`2", "GetEnumerator", "System.Collections.Generic.Dictionary`2/Enumerator<!0,!1>", ""))
+            errors.Add(mscorlibMembersPath + " is missing Dictionary<,>.GetEnumerator returning Dictionary<,>.Enumerator.");
+        if (mscorlibMembers.ContainsMethod("System.Collections.Generic.Dictionary`2", "GetEnumerator", "System.Collections.Generic.IEnumerator`1<System.Collections.Generic.KeyValuePair`2<!0,!1>>", ""))
+            errors.Add(mscorlibMembersPath + " still lists the mismatched Dictionary<,>.GetEnumerator signature that returns IEnumerator<KeyValuePair<,>>.");
 
         if (stubMscorlib != null)
-            CheckExportedTypes(stubMscorlib, mscorlibTypes, "mscorlib stub", errors);
+            CheckStubAssembly(stubMscorlib, mscorlibTypes, mscorlibMembers, "mscorlib stub", errors);
         if (stubUnity != null)
-            CheckExportedTypes(stubUnity, unityTypes, "UnityEngine stub", errors);
+            CheckStubAssembly(stubUnity, unityTypes, unityMembers, "UnityEngine stub", errors);
 
         var resolver = new DefaultAssemblyResolver();
         resolver.AddSearchDirectory(Path.GetDirectoryName(Path.GetFullPath(bepinexPath)));
@@ -70,7 +82,7 @@ internal static class Program
         }
 
         for (int i = 0; i < plugins.Count; i++)
-            VerifyPlugin(plugins[i], mscorlibTypes, unityTypes, bepinex, runtimeMscorlib, runtimeUnity, runtimeSystem, resolver, errors);
+            VerifyPlugin(plugins[i], mscorlibTypes, unityTypes, mscorlibMembers, unityMembers, bepinex, runtimeMscorlib, runtimeUnity, runtimeSystem, resolver, errors);
 
         Dispose(bepinex);
         Dispose(runtimeMscorlib);
@@ -85,7 +97,7 @@ internal static class Program
             return 1;
         }
 
-        Console.WriteLine("Verified plugin TypeRefs against Unity 4 / Mono 2.0.");
+        Console.WriteLine("Verified plugin TypeRefs and MemberRef signatures against Unity 4 / Mono 2.0.");
         return 0;
     }
 
@@ -93,6 +105,8 @@ internal static class Program
         string path,
         HashSet<string> mscorlibTypes,
         HashSet<string> unityTypes,
+        MemberAllowlist mscorlibMembers,
+        MemberAllowlist unityMembers,
         AssemblyDefinition bepinex,
         AssemblyDefinition runtimeMscorlib,
         AssemblyDefinition runtimeUnity,
@@ -176,6 +190,25 @@ internal static class Program
                 errors.Add(pluginName + " has invalid MemberRef " + member.FullName + ".");
 
             string scope = GetScopeName(declaring);
+            if (scope == plugin.Name.Name)
+                continue;
+
+            MethodReference method = member as MethodReference;
+            FieldReference field = member as FieldReference;
+            if (method == null && field == null)
+                continue;
+
+            if (scope == "mscorlib")
+            {
+                if (!MatchAllowlist(mscorlibMembers, member, method, field))
+                    errors.Add(pluginName + " MemberRef " + FormatMember(member) + " does not match a Unity 4 / Mono 2.0 mscorlib signature.");
+            }
+            else if (scope == "UnityEngine")
+            {
+                if (!MatchAllowlist(unityMembers, member, method, field))
+                    errors.Add(pluginName + " MemberRef " + FormatMember(member) + " does not match a Unity 4 UnityEngine signature.");
+            }
+
             AssemblyDefinition runtime = null;
             if (scope == "mscorlib") runtime = runtimeMscorlib;
             else if (scope == "UnityEngine") runtime = runtimeUnity;
@@ -190,52 +223,87 @@ internal static class Program
                 errors.Add(pluginName + " MemberRef " + member.FullName + " declaring type is missing from " + scope + ".");
                 continue;
             }
-            if (!HasMember(typeDef, member))
-                errors.Add(pluginName + " MemberRef " + member.Name + " was not found on " + fullName + " in " + scope + ".");
+            if (!HasMatchingMember(typeDef, member))
+                errors.Add(pluginName + " MemberRef " + FormatMember(member) + " was not found on " + fullName + " in " + scope + ".");
         }
 
         plugin.Dispose();
         Console.WriteLine("Checked " + pluginName);
     }
 
-    private static bool HasMember(TypeDefinition type, MemberReference member)
+    private static bool MatchAllowlist(MemberAllowlist allowlist, MemberReference member, MethodReference method, FieldReference field)
     {
+        TypeReference declaring = GetElementType(member.DeclaringType);
+        if (declaring == null)
+            return false;
+        if (method != null)
+            return allowlist.ContainsMethod(declaring.FullName, method.Name, Canon(method.ReturnType), CanonParams(method));
+        return allowlist.ContainsField(declaring.FullName, field.Name, Canon(field.FieldType));
+    }
+
+    private static bool HasMatchingMember(TypeDefinition type, MemberReference member)
+    {
+        MethodReference method = member as MethodReference;
+        FieldReference field = member as FieldReference;
         TypeDefinition current = type;
+        var seen = new HashSet<string>(StringComparer.Ordinal);
         while (current != null)
         {
-            if (member is MethodReference)
+            if (!seen.Add(current.FullName))
+                break;
+            if (method != null)
             {
-                foreach (MethodDefinition method in current.Methods)
+                foreach (MethodDefinition candidate in current.Methods)
                 {
-                    if (method.Name == member.Name)
+                    if (MethodSignaturesMatch(candidate, method))
                         return true;
                 }
             }
-            else if (member is FieldReference)
+            else if (field != null)
             {
-                foreach (FieldDefinition field in current.Fields)
+                foreach (FieldDefinition candidate in current.Fields)
                 {
-                    if (field.Name == member.Name)
+                    if (candidate.Name == field.Name && Canon(candidate.FieldType) == Canon(field.FieldType))
                         return true;
                 }
             }
-            else return true;
+
+            foreach (InterfaceImplementation iface in current.Interfaces)
+            {
+                TypeDefinition resolved = null;
+                try { resolved = iface.InterfaceType.Resolve(); }
+                catch (Exception) { }
+                if (resolved != null && resolved.FullName != current.FullName && HasMatchingMember(resolved, member))
+                    return true;
+            }
 
             if (current.BaseType == null)
                 break;
-            try
-            {
-                current = current.BaseType.Resolve();
-            }
-            catch (Exception)
-            {
-                break;
-            }
+            try { current = current.BaseType.Resolve(); }
+            catch (Exception) { break; }
         }
         return false;
     }
 
-    private static void CheckExportedTypes(string path, HashSet<string> allowlist, string label, List<string> errors)
+    private static bool MethodSignaturesMatch(MethodDefinition runtime, MethodReference wanted)
+    {
+        if (runtime.Name != wanted.Name)
+            return false;
+        if (runtime.Parameters.Count != wanted.Parameters.Count)
+            return false;
+        if (runtime.GenericParameters.Count != wanted.GenericParameters.Count)
+            return false;
+        if (Canon(runtime.ReturnType) != Canon(wanted.ReturnType))
+            return false;
+        for (int i = 0; i < runtime.Parameters.Count; i++)
+        {
+            if (Canon(runtime.Parameters[i].ParameterType) != Canon(wanted.Parameters[i].ParameterType))
+                return false;
+        }
+        return true;
+    }
+
+    private static void CheckStubAssembly(string path, HashSet<string> allowlist, MemberAllowlist members, string label, List<string> errors)
     {
         if (!File.Exists(path))
         {
@@ -245,13 +313,11 @@ internal static class Program
 
         AssemblyDefinition asm = AssemblyDefinition.ReadAssembly(path);
         foreach (TypeDefinition type in asm.MainModule.Types)
-        {
-            CheckExportedType(type, allowlist, label, errors);
-        }
+            CheckStubType(type, allowlist, members, label, errors);
         asm.Dispose();
     }
 
-    private static void CheckExportedType(TypeDefinition type, HashSet<string> allowlist, string label, List<string> errors)
+    private static void CheckStubType(TypeDefinition type, HashSet<string> allowlist, MemberAllowlist members, string label, List<string> errors)
     {
         if (type.Name == "<Module>")
             return;
@@ -260,8 +326,25 @@ internal static class Program
         else if (!allowlist.Contains(type.FullName))
             errors.Add(label + " exports " + type.FullName + ", which is not on the runtime allowlist.");
 
+        foreach (MethodDefinition method in type.Methods)
+        {
+            if (!method.IsPublic)
+                continue;
+            if (method.IsConstructor)
+                continue;
+            if (!members.ContainsMethod(type.FullName, method.Name, Canon(method.ReturnType), CanonParams(method)))
+                errors.Add(label + " method " + type.FullName + "::" + method.Name + " signature " + Canon(method.ReturnType) + " " + method.Name + "(" + CanonParams(method) + ") does not match Unity 4 / Mono 2.0.");
+        }
+        foreach (FieldDefinition field in type.Fields)
+        {
+            if (!field.IsPublic)
+                continue;
+            if (!members.ContainsField(type.FullName, field.Name, Canon(field.FieldType)))
+                errors.Add(label + " field " + type.FullName + "::" + field.Name + " type " + Canon(field.FieldType) + " does not match Unity 4 / Mono 2.0.");
+        }
+
         foreach (TypeDefinition nested in type.NestedTypes)
-            CheckExportedType(nested, allowlist, label, errors);
+            CheckStubType(nested, allowlist, members, label, errors);
     }
 
     private static HashSet<string> LoadAllowlist(string path, List<string> errors)
@@ -353,6 +436,57 @@ internal static class Program
         return type.Scope.Name;
     }
 
+    private static string CanonParams(MethodReference method)
+    {
+        var parts = new List<string>();
+        foreach (ParameterDefinition p in method.Parameters)
+            parts.Add(Canon(p.ParameterType));
+        return string.Join(",", parts.ToArray());
+    }
+
+    private static string Canon(TypeReference type)
+    {
+        if (type == null)
+            return "";
+        GenericParameter gp = type as GenericParameter;
+        if (gp != null)
+            return (gp.Type == GenericParameterType.Method ? "!!" : "!") + gp.Position;
+
+        GenericInstanceType git = type as GenericInstanceType;
+        if (git != null)
+        {
+            var args = new List<string>();
+            foreach (TypeReference arg in git.GenericArguments)
+                args.Add(Canon(arg));
+            return git.ElementType.FullName + "<" + string.Join(",", args.ToArray()) + ">";
+        }
+
+        ArrayType array = type as ArrayType;
+        if (array != null)
+            return Canon(array.ElementType) + "[]";
+
+        ByReferenceType byref = type as ByReferenceType;
+        if (byref != null)
+            return Canon(byref.ElementType) + "&";
+
+        PointerType ptr = type as PointerType;
+        if (ptr != null)
+            return Canon(ptr.ElementType) + "*";
+
+        return type.FullName;
+    }
+
+    private static string FormatMember(MemberReference member)
+    {
+        MethodReference method = member as MethodReference;
+        if (method != null)
+            return Canon(method.ReturnType) + " " + method.DeclaringType.FullName + "::" + method.Name + "(" + CanonParams(method) + ")";
+        FieldReference field = member as FieldReference;
+        if (field != null)
+            return Canon(field.FieldType) + " " + field.DeclaringType.FullName + "::" + field.Name;
+        return member.FullName;
+    }
+
     private static bool TokenEquals(byte[] actual, byte[] expected)
     {
         if (actual == null || actual.Length != expected.Length)
@@ -369,5 +503,52 @@ internal static class Program
     {
         if (assembly != null)
             assembly.Dispose();
+    }
+
+    private sealed class MemberAllowlist
+    {
+        private readonly HashSet<string> methods = new HashSet<string>(StringComparer.Ordinal);
+        private readonly HashSet<string> fields = new HashSet<string>(StringComparer.Ordinal);
+
+        public static MemberAllowlist Load(string path, List<string> errors)
+        {
+            var list = new MemberAllowlist();
+            if (!File.Exists(path))
+            {
+                errors.Add("Member allowlist not found: " + path);
+                return list;
+            }
+
+            foreach (string raw in File.ReadAllLines(path))
+            {
+                string line = raw.Trim();
+                if (line.Length == 0 || line.StartsWith("#"))
+                    continue;
+                string[] parts = line.Split('|');
+                if (parts.Length < 5)
+                {
+                    errors.Add(path + " has a malformed member line: " + line);
+                    continue;
+                }
+                if (parts[1] == "M")
+                {
+                    string parameters = parts.Length > 5 ? parts[5] : "";
+                    list.methods.Add(parts[2] + "|" + parts[3] + "|" + parts[4] + "|" + parameters);
+                }
+                else if (parts[1] == "F")
+                    list.fields.Add(parts[2] + "|" + parts[3] + "|" + parts[4]);
+            }
+            return list;
+        }
+
+        public bool ContainsMethod(string declaringType, string name, string returnType, string parameters)
+        {
+            return methods.Contains(declaringType + "|" + name + "|" + returnType + "|" + parameters);
+        }
+
+        public bool ContainsField(string declaringType, string name, string fieldType)
+        {
+            return fields.Contains(declaringType + "|" + name + "|" + fieldType);
+        }
     }
 }
