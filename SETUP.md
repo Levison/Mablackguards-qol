@@ -76,7 +76,7 @@ Use the release installer instead of repeating the manual steps below.
 
 The CMD always downloads the latest `Mablackguards-qol.zip` from this repository and checks the published SHA256. The installer inside that zip installs missing 32-bit runtimes, installs BepInEx 5.4.23.6 x86, patches `ThreadingHelper.Initialize`, sets `[Preloader.Entrypoint] Type = MonoBehaviour`, and copies the plugin DLLs into the game's `BepInEx\plugins` folder.
 
-`tools\build-release.ps1` builds that zip. The release workflow publishes it when `main` changes.
+`tools\build-release.ps1` builds that zip. The release workflow cuts a new tag and release with it when `main` changes.
 
 On a cloud machine where the game is already present, `.cursor\install.ps1` builds that same zip from the checked-out source and runs the packaged installer. If the game is missing, it still builds the zip, then exits successfully and leaves the toolkit uninstalled.
 
