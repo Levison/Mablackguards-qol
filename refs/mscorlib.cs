@@ -2,6 +2,8 @@
 // the finished plugin to the game runtime: mscorlib 2.0.0.0, token b77a5c561934e089.
 // Keep every type in the same namespace as the game runtime. Assembly belongs
 // in System.Reflection; System.Assembly does not exist and throws TypeLoadException.
+// Dictionary and List GetEnumerator return nested Enumerator structs. A stub that
+// returns IEnumerator<T> compiles, then throws MissingMethodException in the game.
 [assembly: System.Reflection.AssemblyVersion("2.0.0.0")]
 
 namespace System
@@ -87,8 +89,7 @@ namespace System
         public System.Reflection.MethodInfo GetMethod(string name, Type[] types) { return null; }
         public System.Reflection.MethodInfo GetMethod(string name, System.Reflection.BindingFlags bindingAttr, System.Reflection.Binder binder, Type[] types, System.Reflection.ParameterModifier[] modifiers) { return null; }
         public System.Reflection.MethodInfo[] GetMethods(System.Reflection.BindingFlags bindingAttr) { return null; }
-        public Type[] GetTypes() { return null; }
-        public Type GetType(string typeName, bool throwOnError) { return null; }
+        public static Type GetType(string typeName, bool throwOnError) { return null; }
         public static Type GetTypeFromHandle(RuntimeTypeHandle handle) { return null; }
     }
     public class Exception : Object
@@ -104,8 +105,8 @@ namespace System
     [AttributeUsage(AttributeTargets.Class, Inherited = true)]
     public sealed class AttributeUsageAttribute : Attribute
     {
-        public AttributeUsageAttribute(AttributeTargets validOn) { ValidOn = validOn; }
-        public AttributeTargets ValidOn { get; private set; }
+        public AttributeUsageAttribute(AttributeTargets validOn) {}
+        public AttributeTargets ValidOn { get { return 0; } }
         public bool AllowMultiple { get { return false; } set {} }
         public bool Inherited { get { return false; } set {} }
     }
@@ -116,7 +117,6 @@ namespace System
         All = 32767
     }
     public class FlagsAttribute : Attribute {}
-    public delegate void Action();
     public struct Nullable<T> where T : struct {}
     public class ParamArrayAttribute : Attribute {}
     public abstract class Delegate : Object
@@ -206,8 +206,20 @@ namespace System.Collections.Generic
         public int Count { get { return 0; } }
         public T this[int index] { get { return default(T); } set {} }
         public void Add(T item) {}
-        public IEnumerator<T> GetEnumerator() { return null; }
-        IEnumerator IEnumerable.GetEnumerator() { return null; }
+        // Unity 4 / Mono 2.0 List<T>.GetEnumerator returns the nested Enumerator struct,
+        // not IEnumerator<T>. A mismatched MemberRef throws MissingMethodException.
+        public Enumerator GetEnumerator() { return new Enumerator(); }
+        IEnumerator<T> IEnumerable<T>.GetEnumerator() { return GetEnumerator(); }
+        IEnumerator IEnumerable.GetEnumerator() { return GetEnumerator(); }
+
+        public struct Enumerator : IEnumerator<T>
+        {
+            public T Current { get { return default(T); } }
+            object IEnumerator.Current { get { return null; } }
+            public bool MoveNext() { return false; }
+            public void Dispose() {}
+            void IEnumerator.Reset() {}
+        }
     }
 
     public class Dictionary<TKey, TValue> : IEnumerable<KeyValuePair<TKey, TValue>>
@@ -224,8 +236,21 @@ namespace System.Collections.Generic
             return false;
         }
         public bool Remove(TKey key) { return false; }
-        public IEnumerator<KeyValuePair<TKey, TValue>> GetEnumerator() { return null; }
-        IEnumerator IEnumerable.GetEnumerator() { return null; }
+        // Unity 4 / Mono 2.0 Dictionary<TKey,TValue>.GetEnumerator returns the nested
+        // Enumerator struct. Returning IEnumerator<KeyValuePair<TKey,TValue>> compiles
+        // against a modern stub shape and throws MissingMethodException in the game.
+        public Enumerator GetEnumerator() { return new Enumerator(); }
+        IEnumerator<KeyValuePair<TKey, TValue>> IEnumerable<KeyValuePair<TKey, TValue>>.GetEnumerator() { return GetEnumerator(); }
+        IEnumerator IEnumerable.GetEnumerator() { return GetEnumerator(); }
+
+        public struct Enumerator : IEnumerator<KeyValuePair<TKey, TValue>>
+        {
+            public KeyValuePair<TKey, TValue> Current { get { return default(KeyValuePair<TKey, TValue>); } }
+            object IEnumerator.Current { get { return null; } }
+            public bool MoveNext() { return false; }
+            public void Dispose() {}
+            void IEnumerator.Reset() {}
+        }
     }
 }
 

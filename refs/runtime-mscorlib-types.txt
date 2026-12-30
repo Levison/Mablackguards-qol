@@ -1,7 +1,9 @@
 # Type full names that exist in Blackguards 2 Unity 4 / Mono 2.0 mscorlib.
 # The compile-only stub in refs\mscorlib.cs may only export names from this list.
 # Plugin TypeRefs into mscorlib must also use these names. System.Assembly is invalid:
-# the runtime type is System.Reflection.Assembly.
+# the runtime type is System.Reflection.Assembly. Non-generic System.Action does not
+# exist on this runtime; only System.Action`1 does. Dictionary and List enumerators
+# are nested structs, and foreach MemberRefs bind to those types.
 System.Object
 System.ValueType
 System.Enum
@@ -33,7 +35,6 @@ System.AttributeTargets
 System.FlagsAttribute
 System.Delegate
 System.MulticastDelegate
-System.Action
 System.Nullable`1
 System.ParamArrayAttribute
 System.RuntimeTypeHandle
@@ -51,7 +52,9 @@ System.Collections.Generic.IEnumerable`1
 System.Collections.Generic.IEnumerator`1
 System.Collections.Generic.KeyValuePair`2
 System.Collections.Generic.List`1
+System.Collections.Generic.List`1/Enumerator
 System.Collections.Generic.Dictionary`2
+System.Collections.Generic.Dictionary`2/Enumerator
 System.Reflection.BindingFlags
 System.Reflection.ParameterModifier
 System.Reflection.Binder
