@@ -1,5 +1,7 @@
 // Compile-only stand-in for the Unity 4 mscorlib. The release build retargets
 // the finished plugin to the game runtime: mscorlib 2.0.0.0, token b77a5c561934e089.
+// Keep every type in the same namespace as the game runtime. Assembly belongs
+// in System.Reflection; System.Assembly does not exist and throws TypeLoadException.
 [assembly: System.Reflection.AssemblyVersion("2.0.0.0")]
 
 namespace System
@@ -145,12 +147,7 @@ namespace System
     public sealed class AppDomain
     {
         public static AppDomain CurrentDomain { get { return null; } }
-        public Assembly[] GetAssemblies() { return null; }
-    }
-    public class Assembly : Object
-    {
-        public Type GetType(string name, bool throwOnError) { return null; }
-        public Type[] GetTypes() { return null; }
+        public System.Reflection.Assembly[] GetAssemblies() { return null; }
     }
 
 }
@@ -271,6 +268,12 @@ namespace System.Reflection
         public Type ReturnType { get { return null; } }
     }
     public class ParameterInfo : Object {}
+    // Unity 4 / Mono 2.0 mscorlib exposes Assembly in System.Reflection, not System.
+    public class Assembly : Object
+    {
+        public Type GetType(string name, bool throwOnError) { return null; }
+        public Type[] GetTypes() { return null; }
+    }
     public sealed class DefaultMemberAttribute : Attribute
     {
         public DefaultMemberAttribute(string memberName) {}

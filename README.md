@@ -43,7 +43,7 @@ The installer also copies `Mablackguards.SkipFrozenTurns`. If a combat turn make
 powershell -NoProfile -ExecutionPolicy Bypass -File tools\build-release.ps1
 ```
 
-That writes `dist\Install-Mablackguards.cmd`, `dist\Mablackguards-qol.zip`, and `dist\SHA256SUMS.txt`. Pass `-GameDir` to compile the plugins against the installed game assemblies. Without the game, the build uses the compile-only references in `refs\` and retargets the plugins to the Unity mscorlib identity.
+That writes `dist\Install-Mablackguards.cmd`, `dist\Mablackguards-qol.zip`, and `dist\SHA256SUMS.txt`. Pass `-GameDir` to compile the plugins against the installed game assemblies. Without the game, the build uses the compile-only references in `refs\` and retargets the plugins to the Unity mscorlib identity. The stub `Assembly` type lives in `System.Reflection`, matching Unity 4 / Mono 2.0. After compile, `tools\VerifyPluginRefs.cs` rejects TypeRefs such as `System.Assembly` that the game runtime cannot load.
 
 The GitHub Actions workflow publishes those three files to the latest release whenever `main` changes.
 

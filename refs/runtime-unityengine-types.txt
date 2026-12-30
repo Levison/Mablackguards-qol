@@ -1,0 +1,22 @@
+# Type full names that exist in Blackguards 2 Unity 4.6 UnityEngine.dll.
+# The compile-only stub in refs\UnityEngine.cs may only export names from this list.
+UnityEngine.Object
+UnityEngine.Component
+UnityEngine.Behaviour
+UnityEngine.MonoBehaviour
+UnityEngine.GameObject
+UnityEngine.Collider
+UnityEngine.Bounds
+UnityEngine.Transform
+UnityEngine.Vector2
+UnityEngine.Vector3
+UnityEngine.Quaternion
+UnityEngine.Rect
+UnityEngine.GUI
+UnityEngine.Screen
+UnityEngine.Time
+UnityEngine.Camera
+UnityEngine.KeyCode
+UnityEngine.Input
+UnityEngine.AudioClip
+UnityEngine.AudioSource
